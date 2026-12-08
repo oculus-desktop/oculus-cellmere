@@ -24,6 +24,7 @@ test(
     ui_smoke_test,
     env: [
         'GSETTINGS_BACKEND=memory',
+        'CELLMERE_FIXTURES=' + meson.project_source_root() / 'engine' / 'tests' / 'fixtures',
         'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() / 'data',
     ],
     timeout: 120,

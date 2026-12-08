@@ -205,8 +205,12 @@ impl Macros {
     fn fail(&mut self, session: &mut Session, error: String) -> Value {
         let place = self.project.as_ref().and_then(|p| {
             let module = p.ide.modules.get(p.ide.active)?;
-            let line = module.text.get(..module.caret.min(module.text.len()))?.matches('\n').count() + 1;
-            Some(json!({"module": module.name, "line": line}))
+            let before = module.text.get(..module.caret.min(module.text.len()))?;
+            // Numbered as Excel's editor shows it, which hides the Attribute lines.
+            let hidden = before.lines().filter(|line| line.starts_with("Attribute ")).count();
+            let line = before.matches('\n').count() + 1 - hidden;
+            let name = module.name.rsplit_once('.').map_or(module.name.as_str(), |(name, _)| name);
+            Some(json!({"module": name, "line": line}))
         });
         self.reset(session);
         json!({"status": "failed", "error": error, "where": place})

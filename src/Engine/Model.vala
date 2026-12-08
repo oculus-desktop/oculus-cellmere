@@ -39,6 +39,8 @@ namespace Cellmere.Engine {
         public bool dirty = false;
         public bool read_only = false;
         public bool has_macros = false;
+        public bool macros_enabled = false;
+        public bool macro_running = false;
         public bool can_undo = false;
         public bool can_redo = false;
         public int64 generation = 0;
@@ -77,6 +79,8 @@ namespace Cellmere.Engine {
             dirty = o.get_boolean_member ("dirty");
             read_only = o.get_boolean_member ("readOnly");
             has_macros = o.get_boolean_member ("macros");
+            macros_enabled = o.get_boolean_member ("macrosEnabled");
+            macro_running = o.get_boolean_member ("macroRunning");
             can_undo = !o.get_null_member ("undo");
             can_redo = !o.get_null_member ("redo");
             path = opt_string (o, "path");
@@ -193,6 +197,18 @@ namespace Cellmere.Engine {
         public double height;
     }
 
+    /** A shape that runs a macro when clicked. */
+    public class Button : Object {
+        public uint32 id;
+        public int row;
+        public int col;
+        public double dx;
+        public double dy;
+        public double width;
+        public double height;
+        public string text = "";
+    }
+
     /** The cells the grid asked for. */
     public class Viewport : Object {
         public int64 generation;
@@ -201,6 +217,7 @@ namespace Cellmere.Engine {
         public HashTable<int64?, Cell> cells = new HashTable<int64?, Cell> (int64_hash, int64_equal);
         public Range[] merges = {};
         public Chart[] charts = {};
+        public Button[] buttons = {};
 
         public static int64 key (int row, int col) {
             return ((int64) row << 14) | col;
@@ -257,6 +274,21 @@ namespace Cellmere.Engine {
                 };
             });
             charts = found;
+            Button[] pressable = {};
+            o.get_array_member ("buttons").foreach_element ((a, i, element) => {
+                var c = element.get_object ();
+                pressable += new Button () {
+                    id = (uint32) c.get_int_member ("id"),
+                    row = (int) c.get_int_member ("r"),
+                    col = (int) c.get_int_member ("c"),
+                    dx = c.get_double_member ("dx"),
+                    dy = c.get_double_member ("dy"),
+                    width = c.get_double_member ("w"),
+                    height = c.get_double_member ("h"),
+                    text = opt_string (c, "text") ?? ""
+                };
+            });
+            buttons = pressable;
         }
 
         public unowned Cell? cell (int row, int col) {

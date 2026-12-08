@@ -53,6 +53,8 @@ fn nothing_runs_until_enabled() {
     let mut b = open();
     assert_eq!(b.state()["macros"], true);
     assert_eq!(b.state()["macrosEnabled"], false);
+    let requests = b.take_requests();
+    assert!(!requests.to_string().contains("not executed"), "{requests}");
     assert_eq!(shown(&mut b, 0, 3), "", "Workbook_Open ran without consent");
     assert!(b.run("cm.macros.run", json!({"entry": "Fill"})).is_err());
     b.run("cm.commit", json!({"cell": "A2", "input": "1"})).unwrap();
@@ -114,8 +116,11 @@ fn errors_say_where_they_happened() {
     let failed = run(&mut b, "Broken");
     assert_eq!(failed["status"], "failed", "{failed}");
     assert!(failed["error"].as_str().unwrap().contains("Something went wrong"), "{failed}");
-    assert_eq!(failed["where"]["module"], "Macros.bas", "{failed}");
-    assert!(failed["where"]["line"].as_u64().unwrap() > 20, "{failed}");
+    assert_eq!(failed["where"], json!({"module": "Macros", "line": 26}), "{failed}");
+    // What it changed before failing is one undo step.
+    assert_eq!(shown(&mut b, 0, 6), "1");
+    b.run("edit.undo", json!({})).unwrap();
+    assert_eq!(shown(&mut b, 0, 6), "");
 }
 
 #[test]

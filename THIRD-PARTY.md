@@ -14,7 +14,8 @@ The ArtCraft and GridCraft names and logos are not used by Cellmere.
 ## tiny-vba (matt123p/tiny-vba)
 
 VBA interpreter. **MIT OR Apache-2.0**. Licence texts are in `third-party/tiny-vba/`. We keep a copy at
-[oculus-desktop/tiny-vba](https://github.com/oculus-desktop/tiny-vba) (`v0.0.3`, `1a79080`).
+[oculus-desktop/tiny-vba](https://github.com/oculus-desktop/tiny-vba), branch `oculus`: `v0.0.3` plus `Do` loops, `While`,
+`Select Case`, `Public` variables across modules and a fix for running macros after an event. Pinned in `engine/Cargo.toml`.
 
 ## Bumping
 

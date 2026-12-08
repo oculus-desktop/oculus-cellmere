@@ -15,9 +15,10 @@
       <li>Formulas with function suggestions, point-and-click references and autofill</li>
       <li>Fonts, colours, borders, merged cells, number formats and frozen panes</li>
       <li>Shows the charts and conditional formatting already in a workbook</li>
+      <li>Runs many Excel macros once you allow it, without giving them access to your files or the network</li>
       <li>Exports to PDF and prints</li>
     </ul>
-    <p>Cellmere's interface is native to Oculus Desktop. Calculation and file handling use the open-source GridCraft engine, which is available under the MIT or Apache-2.0 licenses.</p>
+    <p>Cellmere's interface is native to Oculus Desktop. Calculation and file handling use the open-source GridCraft engine, which is available under the MIT or Apache-2.0 licenses. Macros use the open-source tiny-vba engine.</p>
     <p>Complex workbooks may not look or behave exactly as they do in other spreadsheets. Cellmere is not affiliated with or endorsed by Microsoft.</p>
   </description>
 

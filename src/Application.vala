@@ -86,6 +86,7 @@ public class Cellmere.Application : Gtk.Application {
         set_accels_for_action ("win.save", { "<Control>s" });
         set_accels_for_action ("win.save-as", { "<Control><Shift>s" });
         set_accels_for_action ("win.print", { "<Control>p" });
+        set_accels_for_action ("win.macros", { "<Alt>F8" });
         set_accels_for_action ("win.undo", { "<Control>z" });
         set_accels_for_action ("win.redo", { "<Control><Shift>z", "<Control>y" });
         set_accels_for_action ("win.find", { "<Control>f" });

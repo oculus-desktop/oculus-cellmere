@@ -9,6 +9,15 @@ name or logos.
 
 **Status: in development, not released.**
 
+## Macros
+
+Excel (VBA) macros run through [tiny-vba](https://github.com/matt123p/tiny-vba), from our fork, once you enable them for a
+file. They can use the open workbook, message boxes and input boxes. They get no shell, DLL, file or network access.
+
+This is an early macro engine and has not been compared against Excel. Not supported: UserForms, a VBA editor, file
+statements (`Open`, `Print #`), and a number of language features. One statement it cannot read stops every macro in
+that workbook, with the module and line shown.
+
 ## Building
 
 Needs `meson`, `valac`, `cargo`/`rustc` 1.95 or later, `granite-9`, `gtk4`, `libadwaita-1` and `json-glib-1.0`.

@@ -11,6 +11,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     private FormatBar format_bar;
     private FormulaBar formula_bar;
     private FindBar find_bar;
+    public MacroBar macro_bar { get; private set; }
     private SheetTabs sheet_tabs;
     private StatusBar status_bar;
     private Gtk.Stack stack;
@@ -76,6 +77,8 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         find_bar = new FindBar (sheet_view);
         sheet_tabs = new SheetTabs (sheet_view);
         status_bar = new StatusBar (sheet_view, sheet_tabs);
+        macro_bar = new MacroBar (sheet_view);
+        macro_bar.notify["busy"].connect (on_state_changed);
         format_bar.command.connect ((name, args) => run_command (name, args));
         format_bar.done.connect (() => sheet_view.grab_focus ());
 
@@ -97,6 +100,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         var editor = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
         editor.append (format_bar);
         editor.append (notice);
+        editor.append (macro_bar);
         editor.append (formula_bar);
         editor.append (find_bar);
         editor.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
@@ -187,6 +191,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         file.append (_("Save As…"), "win.save-as");
         file.append (_("Export to PDF…"), "win.export-pdf");
         file.append (_("Print…"), "win.print");
+        file.append (_("Run Macro…"), "win.macros");
         recent_section = new Menu ();
         file.append_submenu (_("Open Recent"), recent_section);
         menu.append_section (null, file);
@@ -261,6 +266,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         need_workbook (add ("save-as", () => save_as.begin ()));
         need_workbook (add ("export-pdf", () => export_pdf.begin ()));
         need_workbook (add ("print", () => print_sheet.begin ()));
+        add ("macros", () => macro_bar.choose.begin (this)).set_enabled (false);
 
         need_workbook (add ("undo", () => {
             if (!forward_to_editable ("text.undo")) sheet_view.run.begin ("edit.undo");
@@ -317,11 +323,20 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
 
     private void on_state_changed () {
         var state = sheet_view.state;
+        // A long-running macro has the workbook to itself.
+        var usable = state.is_open && !macro_bar.busy;
         foreach (var action in workbook_actions) {
-            action.set_enabled (state.is_open);
+            action.set_enabled (usable);
         }
-        ((SimpleAction) lookup_action ("undo")).set_enabled (state.can_undo);
-        ((SimpleAction) lookup_action ("redo")).set_enabled (state.can_redo);
+        ((SimpleAction) lookup_action ("undo")).set_enabled (usable && state.can_undo);
+        ((SimpleAction) lookup_action ("redo")).set_enabled (usable && state.can_redo);
+        ((SimpleAction) lookup_action ("macros")).set_enabled (usable && state.has_macros);
+        format_bar.sensitive = formula_bar.sensitive = status_bar.sensitive = !macro_bar.busy;
+        if (macro_bar.busy) {
+            find_bar.sensitive = false;
+            return;
+        }
+        find_bar.sensitive = true;
         if (!state.is_open) {
             return;
         }
@@ -505,6 +520,9 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         if (opening || (sheet_view.is_editing && !(yield sheet_view.commit_edit ()))) {
             return;
         }
+        if (sheet_view.state.macro_running) {
+            yield macro_bar.stop ();
+        }
         if (has_unsaved_changes ()) {
             var choice = yield ask_unsaved (
                 _("Save changes to “%s” before opening another spreadsheet?").printf (document_name), _("Discard"));
@@ -550,6 +568,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         autosaved_generation = -1;
         lossy_confirmed_path = null;
         sheet_view.reset ();
+        macro_bar.reset ();
         stack.visible_child_name = "workbook";
         if (pending_recovery != null) {
             document_name = pending_recovery.name;
@@ -575,8 +594,6 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             notice_text.label = _("Only the values were imported from this OpenDocument file: no formulas or formatting. Saving will not change the original.");
         } else if (extension == "xls") {
             notice_text.label = _("This older Excel file was only partly imported. Saving will not change the original.");
-        } else if (sheet_view.state.has_macros) {
-            notice_text.label = _("This workbook contains macros. They are kept when you save as .xlsm, and are not run.");
         } else {
             return;
         }
@@ -708,6 +725,14 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     }
 
     private bool on_close_request () {
+        // Closing stops a running macro first, so the unsaved question sees the final workbook.
+        if (!close_confirmed && sheet_view.state.macro_running) {
+            macro_bar.stop.begin ((obj, res) => {
+                macro_bar.stop.end (res);
+                close ();
+            });
+            return true;
+        }
         if (!close_confirmed && sheet_view.is_editing) {
             sheet_view.commit_edit.begin (false, false, (obj, res) => {
                 if (sheet_view.commit_edit.end (res)) {
@@ -1012,6 +1037,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         grid.shortcut (_("Bold"), "win.bold", null);
         grid.shortcut (_("Italic"), "win.italic", null);
         grid.shortcut (_("Underline"), "win.underline", null);
+        grid.shortcut (_("Run Macro…"), "win.macros", null);
         grid.section (_("Find and View"));
         grid.shortcut (_("Find…"), "win.find", null);
         grid.shortcut (_("Find and Replace"), "win.replace", null);

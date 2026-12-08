@@ -27,6 +27,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     public signal void requested (Json.Object request);
     /** A typed value broke a validation rule; `retry` enters it anyway. */
     public signal void invalid (string style, string message, string input);
+    /** A sheet button was clicked. */
+    public signal void macro_pressed (uint32 id);
 
     private Axis rows = new Axis (1048576, 20);
     private Axis columns = new Axis (16384, 64);
@@ -154,7 +156,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
         var motion = new Gtk.EventControllerMotion ();
         motion.motion.connect ((x, y) => {
-            var name = column_edge (x, y) >= 0 ? "col-resize" : row_edge (x, y) >= 0 ? "row-resize"
+            var name = button_at (x, y) != null ? "pointer"
+                       : column_edge (x, y) >= 0 ? "col-resize" : row_edge (x, y) >= 0 ? "row-resize"
                        : on_fill_handle (x, y) ? "crosshair" : null;
             set_cursor_from_name (name);
         });
@@ -627,7 +630,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
     /** Starts typing into the active cell; `text` replaces its content, null keeps it. */
     public void begin_edit (string? text = null) {
-        if (!state.is_open || editing) {
+        if (!state.is_open || state.macro_running || editing) {
             return;
         }
         editing = true;
@@ -813,7 +816,12 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private void on_pressed (Gtk.GestureClick gesture, int presses, double x, double y) {
-        if (!state.is_open) {
+        if (!state.is_open || state.macro_running) {
+            return;
+        }
+        var button = button_at (x, y);
+        if (button != null) {
+            macro_pressed (button.id);
             return;
         }
         resize_col = column_edge (x, y);
@@ -1091,6 +1099,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 }
             }
             draw_charts (snapshot);
+            draw_buttons (snapshot);
         }
         draw_selection (snapshot);
         snapshot.pop ();
@@ -1309,6 +1318,52 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             charts.insert (key, primitives);
             chart_ages.insert (key, generation);
             queue_draw ();
+        }
+    }
+
+    private Graphene.Rect button_rect (Engine.Button button) {
+        var z = zoom_factor;
+        return Graphene.Rect ().init ((float) (column_x (button.col) + button.dx * z),
+                                      (float) (row_y (button.row) + button.dy * z),
+                                      (float) (button.width * z), (float) (button.height * z));
+    }
+
+    private Engine.Button? button_at (double x, double y) {
+        if (view == null || view.sheet != state.sheet || x < header_width () || y < header_height ()) {
+            return null;
+        }
+        var point = Graphene.Point ().init ((float) x, (float) y);
+        for (int i = view.buttons.length - 1; i >= 0; i--) {
+            if (button_rect (view.buttons[i]).contains_point (point)) {
+                return view.buttons[i];
+            }
+        }
+        return null;
+    }
+
+    // Part of the sheet, so drawn in the sheet's own light colours.
+    private void draw_buttons (Gtk.Snapshot snapshot) {
+        foreach (var button in view.buttons) {
+            var r = button_rect (button);
+            var rounded = Gsk.RoundedRect ().init_from_rect (r, 4);
+            snapshot.push_rounded_clip (rounded);
+            snapshot.append_color (rgba (null, "#ececec"), r);
+            var layout = create_pango_layout (button.text);
+            var font = new Pango.FontDescription ();
+            font.set_absolute_size (13 * zoom_factor * Pango.SCALE);
+            layout.set_font_description (font);
+            layout.set_width ((int) (r.size.width * Pango.SCALE));
+            layout.set_alignment (Pango.Alignment.CENTER);
+            layout.set_ellipsize (Pango.EllipsizeMode.END);
+            int w, h;
+            layout.get_pixel_size (out w, out h);
+            snapshot.save ();
+            snapshot.translate (Graphene.Point ().init (r.origin.x, r.origin.y + (r.size.height - h) / 2));
+            snapshot.append_layout (layout, rgba (null, "#1a1a1a"));
+            snapshot.restore ();
+            snapshot.pop ();
+            var edge = rgba (null, "#9a9a9a");
+            snapshot.append_border (rounded, { 1, 1, 1, 1 }, { edge, edge, edge, edge });
         }
     }
 

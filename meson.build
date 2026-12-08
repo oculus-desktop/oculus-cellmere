@@ -41,6 +41,7 @@ app_sources = files(
     'src/Widgets/FormatBar.vala',
     'src/Widgets/FormulaBar.vala',
     'src/Widgets/FunctionHints.vala',
+    'src/Widgets/MacroBar.vala',
     'src/Widgets/Refs.vala',
     'src/Widgets/SheetTabs.vala',
     'src/Widgets/SheetView.vala',

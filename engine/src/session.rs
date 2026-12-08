@@ -274,6 +274,15 @@ impl Workbench {
             .session
             .take_ui_requests()
             .into_iter()
+            // The window offers to enable macros itself.
+            .filter_map(|r| match r {
+                UiRequest::Message(text) => {
+                    let text: Vec<&str> = text.lines().filter(|line| !line.contains("macros (VBA project) were kept")).collect();
+                    let text = text.join("\n");
+                    (!text.trim().is_empty()).then_some(UiRequest::Message(text))
+                }
+                other => Some(other),
+            })
             .map(|r| match r {
                 UiRequest::Dialog(name, params) => json!({"kind": "dialog", "name": name, "params": params}),
                 UiRequest::Message(text) => json!({"kind": "message", "text": text}),

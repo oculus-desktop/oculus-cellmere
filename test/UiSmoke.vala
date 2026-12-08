@@ -56,6 +56,89 @@ private void dress () {
     }
 }
 
+// The message box on screen, once the macro has asked.
+private async Granite.MessageDialog dialog_on_screen () {
+    for (int i = 0; i < 100; i++) {
+        var toplevels = Gtk.Window.get_toplevels ();
+        for (uint n = 0; n < toplevels.get_n_items (); n++) {
+            var found = toplevels.get_item (n) as Granite.MessageDialog;
+            if (found != null && found.visible) {
+                return found;
+            }
+        }
+        yield settle (50);
+    }
+    error ("no dialog appeared");
+}
+
+private Gtk.Entry? entry_in (Gtk.Widget widget) {
+    if (widget is Gtk.Entry) {
+        return (Gtk.Entry) widget;
+    }
+    for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        var found = entry_in (child);
+        if (found != null) {
+            return found;
+        }
+    }
+    return null;
+}
+
+private async string shown (Cellmere.SheetView sheet, string cell) {
+    yield sheet.run ("selection.set", "{\"range\":\"%s\"}".printf (cell));
+    return sheet.state.edit_text;
+}
+
+// Macros the way a user meets them: nothing runs until enabled, then questions and Stop work.
+private async void macros (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/macros.xlsm"));
+    yield settle (1200);
+    var sheet = window.sheet_view;
+    assert (sheet.state.has_macros && !sheet.state.macros_enabled);
+    assert ((yield shown (sheet, "D1")) == "");
+    screenshot (window, "macros-off");
+
+    yield sheet.run ("cm.macros.enable");
+    yield settle (500);
+    assert (!sheet.state.macro_running);
+    assert ((yield shown (sheet, "D1")) == "opened");
+
+    yield window.macro_bar.run_macro ("Fill");
+    yield settle (500);
+    assert ((yield shown (sheet, "B10")) == "100");
+
+    window.macro_bar.run_macro.begin ("Ask");
+    var input = yield dialog_on_screen ();
+    var entry = entry_in (input);
+    assert (entry != null);
+    entry.text = "Ada";
+    screenshot (input, "macro-input");
+    input.response (1);   // Cancel, OK
+    yield settle (200);
+    var question = yield dialog_on_screen ();
+    screenshot (question, "macro-question");
+    question.response (2);   // Stop Macro, No, Yes
+    yield settle (500);
+    assert ((yield shown (sheet, "E1")) == "Ada");
+
+    window.macro_bar.run_macro.begin ("Forever");
+    yield settle (900);
+    assert (sheet.state.macro_running && window.macro_bar.busy);
+    screenshot (window, "macro-running");
+    yield window.macro_bar.stop ();
+    yield settle (300);
+    assert (!sheet.state.macro_running && !window.macro_bar.busy);
+
+    window.macro_bar.run_macro.begin ("Broken");
+    var failure = yield dialog_on_screen ();
+    screenshot (failure, "macro-error");
+    failure.response (0);
+    yield settle (300);
+    window.force_close ();
+}
+
 private async void drive (Cellmere.Application app) {
     app.hold ();
     dress ();
@@ -115,6 +198,9 @@ private async void drive (Cellmere.Application app) {
 
     second.force_close ();
     window.force_close ();
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
+    yield macros (app);
     FileUtils.unlink (path);
     FileUtils.unlink (Path.build_filename (folder, "budget.pdf"));
     DirUtils.remove (folder);
