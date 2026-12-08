@@ -162,6 +162,7 @@ private async void drive (Cellmere.Application app) {
     yield sheet.run ("home.bold", "{\"range\":\"A1:B1\"}");
     yield sheet.run ("home.fillColor", "{\"range\":\"A1:B1\",\"color\":\"#C4E0CF\"}");
     yield sheet.run ("home.borders", "{\"range\":\"A4:B4\",\"preset\":\"top\"}");
+    yield sheet.run ("insert.sparkline", "{\"range\":\"B2:B3\",\"location\":\"C4\",\"type\":\"column\"}");
     yield sheet.run ("selection.set", "{\"range\":\"B2:B4\",\"active\":\"B4\"}");
     assert (sheet.state.edit_text == "=SUM(B2:B3)");
     assert (window.has_unsaved_changes ());

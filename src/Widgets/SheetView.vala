@@ -1099,6 +1099,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     draw_at (snapshot, r, c);
                 }
             }
+            draw_sparklines (snapshot);
             draw_charts (snapshot);
             draw_buttons (snapshot);
         }
@@ -1277,6 +1278,20 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     }
                 }
             }
+        }
+    }
+
+    private void draw_sparklines (Gtk.Snapshot snapshot) {
+        var z = zoom_factor;
+        foreach (var spark in view.sparklines) {
+            var r = cell_rect (spark.row, spark.col, spark.row, spark.col);
+            if (r.size.width < 8 || r.size.height < 8 || r.origin.x > get_width () || r.origin.y > get_height ()) {
+                continue;
+            }
+            var cr = snapshot.append_cairo (r);
+            cr.translate (r.origin.x + 3 * z, r.origin.y + 3 * z);
+            cr.scale (z, z);
+            ChartPainter.draw (cr, spark.primitives);
         }
     }
 

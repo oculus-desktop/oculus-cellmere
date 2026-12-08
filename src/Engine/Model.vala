@@ -209,6 +209,12 @@ namespace Cellmere.Engine {
         public string text = "";
     }
 
+    public class Sparkline : Object {
+        public int row;
+        public int col;
+        public Json.Array primitives;
+    }
+
     /** The cells the grid asked for. */
     public class Viewport : Object {
         public int64 generation;
@@ -218,6 +224,7 @@ namespace Cellmere.Engine {
         public Range[] merges = {};
         public Chart[] charts = {};
         public Button[] buttons = {};
+        public Sparkline[] sparklines = {};
 
         public static int64 key (int row, int col) {
             return ((int64) row << 14) | col;
@@ -289,6 +296,16 @@ namespace Cellmere.Engine {
                 };
             });
             buttons = pressable;
+            Sparkline[] sparks = {};
+            o.get_array_member ("sparklines").foreach_element ((a, i, element) => {
+                var c = element.get_object ();
+                sparks += new Sparkline () {
+                    row = (int) c.get_int_member ("r"),
+                    col = (int) c.get_int_member ("c"),
+                    primitives = c.get_array_member ("primitives")
+                };
+            });
+            sparklines = sparks;
         }
 
         public unowned Cell? cell (int row, int col) {

@@ -22,6 +22,17 @@
     <p>Complex workbooks may not look or behave exactly as they do in other spreadsheets. Cellmere is not affiliated with or endorsed by Microsoft.</p>
   </description>
 
+  <screenshots>
+    <screenshot type="default">
+      <caption>Editing a spreadsheet</caption>
+      <image type="source" width="1000" height="720">https://raw.githubusercontent.com/oculus-desktop/oculus-cellmere/main/data/screenshots/editing.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dark style</caption>
+      <image type="source" width="1000" height="720">https://raw.githubusercontent.com/oculus-desktop/oculus-cellmere/main/data/screenshots/dark.png</image>
+    </screenshot>
+  </screenshots>
+
   <categories>
     <category>Office</category>
     <category>Spreadsheet</category>

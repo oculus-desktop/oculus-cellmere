@@ -197,7 +197,7 @@ fn pane(v: &Value) -> Option<Pane> {
 }
 
 /// Request `{sheet, panes: [[r0,c0,r1,c1], …], digitWidth}`. Reply
-/// `{generation, gridlines, headings, styles, cells, merges, charts, buttons}`; `cells` lists only
+/// `{generation, gridlines, headings, styles, cells, merges, charts, buttons, sparklines}`; `cells` lists only
 /// cells that show something, with `s` indexing `styles`.
 pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String> {
     let generation = bench.generation();
@@ -241,7 +241,7 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
     let mut styles: Vec<Value> = Vec::new();
     let mut style_ids: HashMap<String, usize> = HashMap::new();
     let mut cells = Vec::new();
-    for (r, c) in wanted {
+    for &(r, c) in &wanted {
         let at = CellRef::new(r, c);
         let value = sh.value(at);
         let (style, cfl) = look(&wb, si, sh, at, &mut cache.cf);
@@ -306,6 +306,25 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         })
         .collect();
 
+    // Sparklines in the requested cells, as drawing primitives inset 3 points from the cell edges.
+    let sparks: Vec<Value> = sh
+        .sparklines
+        .iter()
+        .filter(|sp| wanted.contains(&(sp.cell.row, sp.cell.col)))
+        .take(512)
+        .map(|sp| {
+            let values: Vec<Option<f64>> = match gridcraft_engine::calc::evaluate(&wb, si, sp.cell, &sp.source) {
+                CellValue::Array(a) => a.data.iter().map(CellValue::as_f64).collect(),
+                value => vec![value.as_f64()],
+            };
+            let [r, g, b] = sp.color.resolve(&wb.theme).unwrap_or([0x2B, 0x7C, 0xD3]);
+            let width = sh.col_width(sp.cell.col) - 6.0;
+            let height = sh.row_height(sp.cell.row) - 6.0;
+            let primitives = gridcraft_chart::render_sparkline(sp.kind, &values, [r, g, b, 255], sp.markers, width, height);
+            json!({"r": sp.cell.row, "c": sp.cell.col, "primitives": primitives})
+        })
+        .collect();
+
     // Shapes that run a macro, drawn as buttons.
     let buttons: Vec<Value> = sh
         .shapes
@@ -329,6 +348,7 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         "merges": merges,
         "charts": charts,
         "buttons": buttons,
+        "sparklines": sparks,
     }))
 }
 

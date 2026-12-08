@@ -193,3 +193,16 @@ fn only_web_and_mail_links_are_offered() {
     assert_eq!(b.run("cm.link", json!({"cell": "A3"})).unwrap()["kind"], "internal");
     assert_eq!(b.state()["active"], json!([6, 1]));
 }
+
+#[test]
+fn sparklines_reach_the_viewport_with_something_to_draw() {
+    let mut b = bench();
+    for (cell, input) in [("A1", "1"), ("B1", "5"), ("C1", "2")] {
+        set(&mut b, cell, input);
+    }
+    b.run("insert.sparkline", json!({"range": "A1:C1", "location": "D1", "type": "column"})).unwrap();
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 5, 5]]})).unwrap();
+    let spark = &v["sparklines"][0];
+    assert_eq!((spark["r"].as_u64(), spark["c"].as_u64()), (Some(0), Some(3)), "{v}");
+    assert_eq!(spark["primitives"].as_array().unwrap().len(), 3, "one column for each value: {spark}");
+}
