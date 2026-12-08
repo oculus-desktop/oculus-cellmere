@@ -101,7 +101,7 @@ impl Workbench {
         let text = |name: &str| params.get(name).and_then(Value::as_str).unwrap_or_default();
         match command {
             "cm.macros.list" => self.macros.list(&self.session),
-            "cm.macros.enable" => self.macros.enable(&mut self.session),
+            "cm.macros.enable" => self.macros.enable(&mut self.session, text("userName")),
             "cm.macros.run" => self.macros.run(&mut self.session, text("entry")),
             "cm.macros.press" => {
                 let id = params.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or("id is required")?;

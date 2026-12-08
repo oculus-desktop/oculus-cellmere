@@ -96,7 +96,10 @@ public class Cellmere.MacroBar : Gtk.Box {
     }
 
     private async void enable () {
-        yield view.run ("cm.macros.enable");
+        var b = new Json.Builder ();
+        // What Application.UserName answers, as in Excel.
+        b.begin_object ().set_member_name ("userName").add_string_value (Environment.get_real_name ()).end_object ();
+        yield view.run ("cm.macros.enable", Json.to_string (b.get_root (), false));
     }
 
     public async void stop () {

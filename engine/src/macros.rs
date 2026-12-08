@@ -109,9 +109,10 @@ impl Macros {
     }
 
     /// The user's consent for this workbook; also starts its `Workbook_Open`.
-    pub fn enable(&mut self, session: &mut Session) -> Result<Value, String> {
+    pub fn enable(&mut self, session: &mut Session, user_name: &str) -> Result<Value, String> {
         let _sandbox = ScriptSandbox::enter();
         let project = self.project(session)?;
+        project.bridge.set_user_name(user_name);
         project.bridge.consent(true);
         // A workbook without an opening handler has nothing to queue.
         let _ = project.bridge.queue_workbook_open(session);

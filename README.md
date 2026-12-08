@@ -17,7 +17,7 @@ shell, DLL, file or network access; `ThisWorkbook.Save` asks you first. Public f
 used in cell formulas, where they can only read the workbook.
 
 This is an early macro engine and has not been compared against Excel. Not supported: UserForms, a VBA editor, file
-statements (`Open`, `Print #`), `Type` declarations, creating pivot tables, and a number of other features. One statement it cannot read stops every macro in
+statements (`Open`, `Print #`), copying a whole `Type` record with `=`, and a number of other features. One statement it cannot read stops every macro in
 that workbook, with the module and line shown.
 
 ## Building
