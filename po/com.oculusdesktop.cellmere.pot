@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.oculusdesktop.cellmere\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 23:15-0500\n"
+"POT-Creation-Date: 2026-12-07 23:18-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,7 +19,7 @@ msgstr ""
 
 #: data/com.oculusdesktop.cellmere.desktop.in:5
 #: data/com.oculusdesktop.cellmere.metainfo.xml.in:9 src/MainWindow.vala:46
-#: src/MainWindow.vala:174 src/MainWindow.vala:1091
+#: src/MainWindow.vala:174 src/MainWindow.vala:1107
 msgid "Cellmere"
 msgstr ""
 
@@ -37,7 +37,7 @@ msgid "spreadsheet;excel;xlsx;xlsm;csv;table;calculate;office;"
 msgstr ""
 
 #: data/com.oculusdesktop.cellmere.desktop.in:22 src/MainWindow.vala:70
-#: src/MainWindow.vala:179 src/MainWindow.vala:1046
+#: src/MainWindow.vala:179 src/MainWindow.vala:1062
 msgid "New Spreadsheet"
 msgstr ""
 
@@ -166,11 +166,11 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
-#: src/MainWindow.vala:159 src/MainWindow.vala:1057
+#: src/MainWindow.vala:159 src/MainWindow.vala:1073
 msgid "Undo"
 msgstr ""
 
-#: src/MainWindow.vala:160 src/MainWindow.vala:1058
+#: src/MainWindow.vala:160 src/MainWindow.vala:1074
 msgid "Redo"
 msgstr ""
 
@@ -178,15 +178,16 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: src/MainWindow.vala:169 src/MainWindow.vala:172 src/MainWindow.vala:1068
+#: src/MainWindow.vala:169 src/MainWindow.vala:172 src/MainWindow.vala:1084
 msgid "Find…"
 msgstr ""
 
-#: src/MainWindow.vala:180 src/MainWindow.vala:1047
+#: src/MainWindow.vala:180 src/MainWindow.vala:1063
 msgid "Open…"
 msgstr ""
 
-#: src/MainWindow.vala:181 src/MainWindow.vala:775 src/MainWindow.vala:1048
+#: src/MainWindow.vala:181 src/MainWindow.vala:775 src/MainWindow.vala:1064
+#: src/Widgets/MacroBar.vala:324
 msgid "Save"
 msgstr ""
 
@@ -202,7 +203,7 @@ msgstr ""
 msgid "Full Screen"
 msgstr ""
 
-#: src/MainWindow.vala:197 src/MainWindow.vala:981 src/MainWindow.vala:1049
+#: src/MainWindow.vala:197 src/MainWindow.vala:997 src/MainWindow.vala:1065
 msgid "Save As…"
 msgstr ""
 
@@ -210,11 +211,11 @@ msgstr ""
 msgid "Export to PDF…"
 msgstr ""
 
-#: src/MainWindow.vala:199 src/MainWindow.vala:1050
+#: src/MainWindow.vala:199 src/MainWindow.vala:1066
 msgid "Print…"
 msgstr ""
 
-#: src/MainWindow.vala:200 src/MainWindow.vala:1066
+#: src/MainWindow.vala:200 src/MainWindow.vala:1082
 msgid "Run Macro…"
 msgstr ""
 
@@ -222,11 +223,11 @@ msgstr ""
 msgid "Open Recent"
 msgstr ""
 
-#: src/MainWindow.vala:206 src/MainWindow.vala:1040 src/MainWindow.vala:1075
+#: src/MainWindow.vala:206 src/MainWindow.vala:1056 src/MainWindow.vala:1091
 msgid "Preferences"
 msgstr ""
 
-#: src/MainWindow.vala:207 src/MainWindow.vala:1076 src/MainWindow.vala:1084
+#: src/MainWindow.vala:207 src/MainWindow.vala:1092 src/MainWindow.vala:1100
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -242,9 +243,9 @@ msgstr ""
 msgid "There are unsaved changes in a spreadsheet"
 msgstr ""
 
-#: src/MainWindow.vala:394 src/MainWindow.vala:980 src/Widgets/Dialogs.vala:122
+#: src/MainWindow.vala:394 src/MainWindow.vala:996 src/Widgets/Dialogs.vala:122
 #: src/Widgets/FindBar.vala:23 src/Widgets/FindBar.vala:24
-#: src/Widgets/MacroBar.vala:235
+#: src/Widgets/MacroBar.vala:235 src/Widgets/MacroBar.vala:346
 msgid "Close"
 msgstr ""
 
@@ -257,8 +258,8 @@ msgid "Open this link?"
 msgstr ""
 
 #: src/MainWindow.vala:415 src/MainWindow.vala:616 src/MainWindow.vala:773
-#: src/MainWindow.vala:840 src/Widgets/Dialogs.vala:117
-#: src/Widgets/MacroBar.vala:113 src/Widgets/MacroBar.vala:315
+#: src/MainWindow.vala:856 src/Widgets/Dialogs.vala:117
+#: src/Widgets/MacroBar.vala:113 src/Widgets/MacroBar.vala:369
 #: src/Widgets/SheetTabs.vala:162
 msgid "Cancel"
 msgstr ""
@@ -292,7 +293,7 @@ msgstr ""
 msgid "Untitled Spreadsheet"
 msgstr ""
 
-#: src/MainWindow.vala:490 src/MainWindow.vala:1045
+#: src/MainWindow.vala:490 src/MainWindow.vala:1061
 msgid "Spreadsheets"
 msgstr ""
 
@@ -381,200 +382,200 @@ msgstr ""
 msgid "Close Without Saving"
 msgstr ""
 
-#: src/MainWindow.vala:820
+#: src/MainWindow.vala:836
 msgid "Save As"
 msgstr ""
 
-#: src/MainWindow.vala:830
+#: src/MainWindow.vala:846
 msgid "Save only the current sheet as text?"
 msgstr ""
 
-#: src/MainWindow.vala:831
+#: src/MainWindow.vala:847
 msgid ""
 "Formatting, formulas, charts and other sheets are not kept. Save a copy "
 "as .xlsx to keep everything."
 msgstr ""
 
-#: src/MainWindow.vala:833
+#: src/MainWindow.vala:849
 msgid "Save without the macros?"
 msgstr ""
 
-#: src/MainWindow.vala:834
+#: src/MainWindow.vala:850
 msgid "Only a .xlsm file can hold this workbook’s macros."
 msgstr ""
 
-#: src/MainWindow.vala:841
+#: src/MainWindow.vala:857
 msgid "Save Anyway"
 msgstr ""
 
-#: src/MainWindow.vala:882
+#: src/MainWindow.vala:898
 #, c-format
 msgid "Couldn’t print “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:891
+#: src/MainWindow.vala:907
 msgid "Export as PDF"
 msgstr ""
 
-#: src/MainWindow.vala:902
+#: src/MainWindow.vala:918
 #, c-format
 msgid "Couldn’t export “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:906
+#: src/MainWindow.vala:922
 #, c-format
 msgid "Exported “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:908
+#: src/MainWindow.vala:924
 msgid "Show in Files"
 msgstr ""
 
-#: src/MainWindow.vala:919
+#: src/MainWindow.vala:935
 #, c-format
 msgid "Couldn’t show “%s” in Files"
 msgstr ""
 
-#: src/MainWindow.vala:925
+#: src/MainWindow.vala:941
 msgid "Untitled"
 msgstr ""
 
-#: src/MainWindow.vala:941
+#: src/MainWindow.vala:957
 msgid "PDF Document (.pdf)"
 msgstr ""
 
-#: src/MainWindow.vala:957
+#: src/MainWindow.vala:973
 #, c-format
 msgid "Saving as “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:972
+#: src/MainWindow.vala:988
 #, c-format
 msgid "Couldn’t save “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:973
+#: src/MainWindow.vala:989
 msgid ""
 "Your changes are still in the spreadsheet. Try saving under another name or "
 "in another folder."
 msgstr ""
 
-#: src/MainWindow.vala:994 src/MainWindow.vala:1010
+#: src/MainWindow.vala:1010 src/MainWindow.vala:1026
 #, c-format
 msgid "Couldn’t open “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:995
+#: src/MainWindow.vala:1011
 msgid ""
 "Dropping this file didn’t give Cellmere permission to read it. Use Open "
 "instead."
 msgstr ""
 
-#: src/MainWindow.vala:1011
+#: src/MainWindow.vala:1027
 msgid "The file may be damaged, or in a format Cellmere can’t read."
 msgstr ""
 
-#: src/MainWindow.vala:1038
+#: src/MainWindow.vala:1054
 msgid "Saving"
 msgstr ""
 
-#: src/MainWindow.vala:1039
+#: src/MainWindow.vala:1055
 msgid "Default file format:"
 msgstr ""
 
-#: src/MainWindow.vala:1051
+#: src/MainWindow.vala:1067
 msgid "Quit"
 msgstr ""
 
-#: src/MainWindow.vala:1052
+#: src/MainWindow.vala:1068
 msgid "Editing"
 msgstr ""
 
-#: src/MainWindow.vala:1053
+#: src/MainWindow.vala:1069
 msgid "Edit Cell"
 msgstr ""
 
-#: src/MainWindow.vala:1054
+#: src/MainWindow.vala:1070
 msgid "Fill Selection with Entry"
 msgstr ""
 
-#: src/MainWindow.vala:1055
+#: src/MainWindow.vala:1071
 msgid "Fill Down"
 msgstr ""
 
-#: src/MainWindow.vala:1056
+#: src/MainWindow.vala:1072
 msgid "Fill Right"
 msgstr ""
 
-#: src/MainWindow.vala:1059 src/Widgets/SheetView.vala:410
+#: src/MainWindow.vala:1075 src/Widgets/SheetView.vala:410
 msgid "Cut"
 msgstr ""
 
-#: src/MainWindow.vala:1060 src/Widgets/SheetView.vala:411
+#: src/MainWindow.vala:1076 src/Widgets/SheetView.vala:411
 msgid "Copy"
 msgstr ""
 
-#: src/MainWindow.vala:1061 src/Widgets/SheetView.vala:412
+#: src/MainWindow.vala:1077 src/Widgets/SheetView.vala:412
 msgid "Paste"
 msgstr ""
 
-#: src/MainWindow.vala:1062
+#: src/MainWindow.vala:1078
 msgid "Select All"
 msgstr ""
 
-#: src/MainWindow.vala:1063 src/Widgets/FormatBar.vala:87
+#: src/MainWindow.vala:1079 src/Widgets/FormatBar.vala:87
 msgid "Bold"
 msgstr ""
 
-#: src/MainWindow.vala:1064 src/Widgets/FormatBar.vala:88
+#: src/MainWindow.vala:1080 src/Widgets/FormatBar.vala:88
 msgid "Italic"
 msgstr ""
 
-#: src/MainWindow.vala:1065 src/Widgets/FormatBar.vala:89
+#: src/MainWindow.vala:1081 src/Widgets/FormatBar.vala:89
 msgid "Underline"
 msgstr ""
 
-#: src/MainWindow.vala:1067
+#: src/MainWindow.vala:1083
 msgid "Find and View"
 msgstr ""
 
-#: src/MainWindow.vala:1069
+#: src/MainWindow.vala:1085
 msgid "Find and Replace"
 msgstr ""
 
-#: src/MainWindow.vala:1070
+#: src/MainWindow.vala:1086
 msgid "Go to Cell…"
 msgstr ""
 
-#: src/MainWindow.vala:1071 src/Widgets/StatusBar.vala:39
+#: src/MainWindow.vala:1087 src/Widgets/StatusBar.vala:39
 #: src/Widgets/StatusBar.vala:41
 msgid "Zoom In"
 msgstr ""
 
-#: src/MainWindow.vala:1072 src/Widgets/StatusBar.vala:27
+#: src/MainWindow.vala:1088 src/Widgets/StatusBar.vala:27
 #: src/Widgets/StatusBar.vala:29
 msgid "Zoom Out"
 msgstr ""
 
-#: src/MainWindow.vala:1073 src/Widgets/StatusBar.vala:33
+#: src/MainWindow.vala:1089 src/Widgets/StatusBar.vala:33
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/MainWindow.vala:1074 src/Widgets/FormatBar.vala:124
+#: src/MainWindow.vala:1090 src/Widgets/FormatBar.vala:124
 msgid "General"
 msgstr ""
 
-#: src/MainWindow.vala:1094
+#: src/MainWindow.vala:1110
 msgid ""
 "Work with spreadsheets. Cellmere is not affiliated with or endorsed by "
 "Microsoft."
 msgstr ""
 
-#: src/MainWindow.vala:1099
+#: src/MainWindow.vala:1115
 msgid "translator-credits"
 msgstr ""
 
-#: src/MainWindow.vala:1101
+#: src/MainWindow.vala:1117
 msgid "Spreadsheet engine"
 msgstr ""
 
@@ -792,7 +793,8 @@ msgid "Enable Macros"
 msgstr ""
 
 #. A macro that keeps asking must still be stoppable.
-#: src/Widgets/MacroBar.vala:32 src/Widgets/MacroBar.vala:265
+#: src/Widgets/MacroBar.vala:32 src/Widgets/MacroBar.vala:269
+#: src/Widgets/MacroBar.vala:320
 msgid "Stop Macro"
 msgstr ""
 
@@ -844,31 +846,59 @@ msgstr ""
 msgid "The macro stopped with an error"
 msgstr ""
 
-#: src/Widgets/MacroBar.vala:245
+#: src/Widgets/MacroBar.vala:249
 msgid "Macro"
 msgstr ""
 
+#: src/Widgets/MacroBar.vala:314
+msgid "Let the macro save this spreadsheet?"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:314
+msgid "The macro can’t save this spreadsheet"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:315
+msgid "It will replace the saved file with what you see now."
+msgstr ""
+
 #: src/Widgets/MacroBar.vala:316
+msgid "Save it yourself after the macro finishes."
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:323
+msgid "Don’t Save"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:327
+msgid "Continue"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:345
+msgid "Couldn’t save the spreadsheet"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:370
 msgid "Abort"
 msgstr ""
 
-#: src/Widgets/MacroBar.vala:317
+#: src/Widgets/MacroBar.vala:371
 msgid "Retry"
 msgstr ""
 
-#: src/Widgets/MacroBar.vala:318
+#: src/Widgets/MacroBar.vala:372
 msgid "Ignore"
 msgstr ""
 
-#: src/Widgets/MacroBar.vala:319
+#: src/Widgets/MacroBar.vala:373
 msgid "Yes"
 msgstr ""
 
-#: src/Widgets/MacroBar.vala:320
+#: src/Widgets/MacroBar.vala:374
 msgid "No"
 msgstr ""
 
-#: src/Widgets/MacroBar.vala:321
+#: src/Widgets/MacroBar.vala:375
 msgid "OK"
 msgstr ""
 

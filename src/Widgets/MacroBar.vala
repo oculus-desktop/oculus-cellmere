@@ -239,6 +239,10 @@ public class Cellmere.MacroBar : Gtk.Box {
 
     // VBA's MsgBox and InputBox. `buttons` is MsgBox's number: set, icon and default button.
     private async void ask (Json.Object question) {
+        if (question.get_string_member ("kind") == "save") {
+            yield ask_save (question.get_int_member ("token"));
+            return;
+        }
         var input = question.get_string_member ("kind") == "input";
         var buttons = (int) question.get_int_member ("buttons");
         var title = question.get_string_member_with_default ("title", "");
@@ -300,6 +304,56 @@ public class Cellmere.MacroBar : Gtk.Box {
         }
         b.end_object ();
         yield view.session.execute ("cm.macros.answer", Json.to_string (b.get_root (), false));
+    }
+
+    // ThisWorkbook.Save: macros have no file access, so the user decides and Cellmere saves.
+    private async void ask_save (int64 token) {
+        var window = (MainWindow) get_root ();
+        var possible = window.can_save_in_place ();
+        var dialog = new AlertDialog (
+            possible ? _("Let the macro save this spreadsheet?") : _("The macro can’t save this spreadsheet"),
+            possible ? _("It will replace the saved file with what you see now.")
+                     : _("Save it yourself after the macro finishes.")) {
+            icon_name = possible ? "dialog-question" : "dialog-information"
+        };
+        if (++questions > 1) {
+            dialog.add_response ("stop", _("Stop Macro"));
+        }
+        if (possible) {
+            dialog.add_response ("7", _("Don’t Save"));
+            dialog.add_response ("6", _("Save"));
+            dialog.set_response_appearance ("6", Appearance.SUGGESTED);
+        } else {
+            dialog.add_response ("7", _("Continue"));
+        }
+        dialog.default_response = "7";
+        dialog.close_response = "7";
+
+        var answer = yield dialog.choose (this);
+        if (answer == "stop") {
+            yield view.session.execute ("cm.macros.stop");
+            return;
+        }
+        var result = yield send_button (token, int.parse (answer));
+        if (answer != "6") {
+            return;
+        }
+        if (result.ok) {
+            window.note_saved ();
+            return;
+        }
+        var failed = new AlertDialog (_("Couldn’t save the spreadsheet"), result.error) { icon_name = "dialog-error" };
+        failed.add_response ("close", _("Close"));
+        failed.close_response = "close";
+        yield failed.choose (this);
+        yield send_button (token, 7);
+    }
+
+    private async Engine.Session.Result send_button (int64 token, int button) {
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("token").add_int_value (token);
+        b.set_member_name ("button").add_int_value (button).end_object ();
+        return yield view.session.execute ("cm.macros.answer", Json.to_string (b.get_root (), false));
     }
 
     private static string[] reversed (string[] ids) {

@@ -812,6 +812,22 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         return yield save_to (state.path);
     }
 
+    /** Whether Save would write to the workbook's own file without asking anything. */
+    public bool can_save_in_place () {
+        var state = sheet_view.state;
+        return !recovered && !state.read_only && state.path != null && extension_of (state.path) == "xlsm";
+    }
+
+    /** The engine has just written the workbook to its own file. */
+    public void note_saved () {
+        autosaved_generation = -1;
+        notice.reveal_child = false;
+        Recovery.discard (recovery_id);
+        if (sheet_view.state.path != null) {
+            remember (sheet_view.state.path);
+        }
+    }
+
     public async bool save_as () {
         if (!has_workbook () || busy_saving || (sheet_view.is_editing && !(yield sheet_view.commit_edit ()))) {
             return false;

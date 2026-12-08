@@ -5,11 +5,13 @@
 //! tick that reports a question. Macros work on the open workbook only: path I/O is refused by the
 //! engine's script sandbox, and no file, print or dialog service is offered to them.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gridcraft_engine::Session;
 use gridcraft_engine::core::{CellRef, RangeRef};
 use gridcraft_engine::io::ScriptSandbox;
+use gridcraft_vba::worksheet::{Functions, Project};
 use gridcraft_vba::{Action, MessageKind, MessageRequest, MessageResponse, Mode, WorkbookProject};
 use serde_json::{Value, json};
 
@@ -29,6 +31,7 @@ fn message(request: &MessageRequest) -> Value {
     let (kind, buttons, default) = match &request.kind {
         MessageKind::Message { buttons } => ("message", *buttons, ""),
         MessageKind::Input { default } => ("input", 0, default.as_str()),
+        MessageKind::Save => ("save", 0, ""),
     };
     json!({"token": request.token, "kind": kind, "buttons": buttons, "default": default,
            "prompt": request.prompt, "title": request.title})
@@ -39,6 +42,22 @@ fn describe(message: &str) -> String {
     match message.strip_prefix("UNSUPPORTED: ") {
         Some(rest) => format!("Cellmere can’t run this yet: {}.", rest.trim_end_matches(" is not implemented")),
         None => message.to_owned(),
+    }
+}
+
+/// Lets formulas call the workbook's public functions, which can only read the workbook.
+/// A module the engine cannot compile leaves them unavailable; running a macro reports why.
+fn install_functions(project: &WorkbookProject, session: &mut Session) {
+    let modules: Vec<(String, String)> =
+        project.ide.modules.iter().filter(|m| m.name.ends_with(".bas")).map(|m| (m.name.clone(), m.text.clone())).collect();
+    let source = Project { modules, toolbar: Vec::new() };
+    if !source.entries().is_ok_and(|entries| entries.iter().any(|e| e.function)) {
+        return;
+    }
+    let Ok(functions) = Functions::compile(&source, &project.bridge, true) else { return };
+    if let Ok(doc) = session.doc_mut() {
+        doc.calc.custom_functions = Some(Arc::new(functions.from_native(&doc.wb)));
+        doc.calc.recalc_all(Arc::make_mut(&mut doc.wb));
     }
 }
 
@@ -63,6 +82,7 @@ impl Macros {
             }
             let mut project = WorkbookProject::open(session, &json!({"project": true})).map_err(|e| e.to_string())?;
             project.bridge.set_message_services(true);
+            project.bridge.set_save_services(true);
             self.project = Some(project);
         }
         self.project.as_mut().ok_or_else(|| "no macro project".to_owned())
@@ -96,6 +116,7 @@ impl Macros {
         // A workbook without an opening handler has nothing to queue.
         let _ = project.bridge.queue_workbook_open(session);
         let opening = project.bridge.has_pending_events();
+        install_functions(project, session);
         self.enabled = true;
         self.running |= opening;
         Ok(json!({"running": self.running}))
@@ -228,15 +249,31 @@ impl Macros {
     }
 
     /// `{token, button}` for a message box, `{token, text}` (null: cancelled) for an input box.
-    pub fn answer(&mut self, params: &Value) -> Result<Value, String> {
+    /// A save request takes `button` 6 (save the workbook to its own file) or 7 (don't).
+    pub fn answer(&mut self, session: &mut Session, params: &Value) -> Result<Value, String> {
         let request = self.asking.take().ok_or("no question is waiting")?;
         if params.get("token").and_then(Value::as_u64) != Some(request.token) {
             self.asking = Some(request);
             return Err("that question is no longer waiting".to_owned());
         }
+        let button = params.get("button").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok());
+        // The only write a macro can lead to, and only with the user's yes. A failure is the
+        // user's to see; the question stays, so they can still decline.
+        if request.kind == MessageKind::Save && button == Some(6) {
+            let path = session.doc().ok().and_then(|doc| doc.path.clone());
+            let saved = match path {
+                Some(path) => crate::save::save(session, &path).map(|_| ()),
+                None => Err("This workbook has no file yet. Save it after the macro finishes.".to_owned()),
+            };
+            if let Err(error) = saved {
+                self.asking = Some(request);
+                return Err(error);
+            }
+        }
         let response = match &request.kind {
+            MessageKind::Save => MessageResponse::Button(button.unwrap_or(7)),
             MessageKind::Message { .. } => {
-                MessageResponse::Button(params.get("button").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()).unwrap_or(2))
+                MessageResponse::Button(button.unwrap_or(2))
             }
             MessageKind::Input { .. } => MessageResponse::Text(params.get("text").and_then(Value::as_str).map(str::to_owned)),
         };

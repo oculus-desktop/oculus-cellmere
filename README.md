@@ -12,10 +12,12 @@ name or logos.
 ## Macros
 
 Excel (VBA) macros run through [tiny-vba](https://github.com/matt123p/tiny-vba), from our fork, once you enable them for a
-file. They can use the open workbook, message boxes and input boxes. They get no shell, DLL, file or network access.
+file. They can use the open workbook, message boxes, input boxes and an in-memory `Scripting.Dictionary`. They get no
+shell, DLL, file or network access; `ThisWorkbook.Save` asks you first. Public functions in standard modules can be
+used in cell formulas, where they can only read the workbook.
 
 This is an early macro engine and has not been compared against Excel. Not supported: UserForms, a VBA editor, file
-statements (`Open`, `Print #`), and a number of language features. One statement it cannot read stops every macro in
+statements (`Open`, `Print #`), `Type` declarations, creating pivot tables, and a number of other features. One statement it cannot read stops every macro in
 that workbook, with the module and line shown.
 
 ## Building

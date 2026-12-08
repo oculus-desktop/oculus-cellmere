@@ -108,7 +108,7 @@ impl Workbench {
                 self.macros.press(&mut self.session, id)
             }
             "cm.macros.tick" => self.macros.tick(&mut self.session),
-            "cm.macros.answer" => self.macros.answer(&params),
+            "cm.macros.answer" => self.macros.answer(&mut self.session, &params),
             "cm.macros.stop" => self.macros.stop(&mut self.session),
             "cm.commit" => self.commit(&params),
             "cm.stats" => self.stats(),

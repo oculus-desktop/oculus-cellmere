@@ -126,7 +126,7 @@ fn errors_say_where_they_happened() {
 #[test]
 fn macros_cannot_write_files() {
     let mut b = enabled();
-    for entry in ["Escape", "SaveElsewhere"] {
+    for entry in ["Escape", "SaveElsewhere", "Reach"] {
         let outcome = b.run("cm.macros.run", json!({"entry": entry})).map(|_| drive(&mut b));
         assert!(outcome.is_err() || outcome.as_ref().is_ok_and(|o| o["status"] == "failed"), "{entry}: {outcome:?}");
         b.run("cm.macros.stop", json!({})).unwrap();
@@ -160,4 +160,37 @@ fn saving_keeps_the_project_byte_for_byte() {
     assert_eq!(again.doc().unwrap().wb.vba_project.as_deref(), Some(original.as_ref()));
     assert_eq!(again.state()["macrosEnabled"], false, "consent must not travel with the file");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_macro_saves_only_when_the_user_agrees() {
+    let dir = std::env::temp_dir().join(format!("cellmere-macro-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("book.xlsm");
+    std::fs::copy(BOOK, &copy).unwrap();
+    for (button, written) in [(7, false), (6, true)] {
+        let mut b = Workbench::new();
+        b.open(copy.to_str().unwrap(), json!({})).unwrap();
+        b.run("cm.macros.enable", json!({})).unwrap();
+        drive(&mut b);
+        let before = std::fs::read(&copy).unwrap();
+        let asked = run(&mut b, "SaveItself");
+        assert_eq!(asked["message"]["kind"], "save", "{asked}");
+        assert_eq!(std::fs::read(&copy).unwrap(), before, "written before the user answered");
+        b.run("cm.macros.answer", json!({"token": asked["message"]["token"], "button": button})).unwrap();
+        assert_eq!(drive(&mut b)["status"], "done");
+        assert_eq!(std::fs::read(&copy).unwrap() != before, written);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn everyday_macro_habits_work() {
+    let mut b = enabled();
+    let outcome = run(&mut b, "Everyday");
+    assert_eq!(outcome["status"], "done", "{outcome}");
+    assert_eq!(shown(&mut b, 0, 9), "2 kinds, pear x2");
+    assert_eq!(shown(&mut b, 1, 9), "1,234.50");
+    assert_eq!(shown(&mut b, 2, 9), "TRUE");
+    assert_eq!(shown(&mut b, 3, 9), "42", "the workbook's own function in a cell");
 }

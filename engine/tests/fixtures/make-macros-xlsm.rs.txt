@@ -3,7 +3,7 @@ use gridcraft_engine::{DocState, Session, Trust, model::Workbook};
 use gridcraft_xlsx::{XlsxKind, write_xlsx_as};
 use std::sync::Arc;
 
-const MACROS: &str = r#"Attribute VB_Name = "Macros"
+const MACROS: &str = r##"Attribute VB_Name = "Macros"
 Option Explicit
 
 Public Sub Fill()
@@ -37,10 +37,40 @@ Public Sub Escape()
     pid = Shell("/usr/bin/touch /tmp/cellmere-macro-escape")
 End Sub
 
+Public Sub SaveItself()
+    Range("H1").Value = "kept"
+    ThisWorkbook.Save
+End Sub
+
 Public Sub SaveElsewhere()
     ActiveWorkbook.SaveAs "/tmp/cellmere-macro-saved.xlsm", 52
 End Sub
-"#;
+
+Public Sub Everyday()
+    Dim seen As Object, name As Variant
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set seen = CreateObject("Scripting.Dictionary")
+    For Each name In Array("pear", "fig", "pear")
+        seen(name) = seen(name) + 1
+    Next name
+    ThisWorkbook.Worksheets(1).Range("J1").Value = seen.Count & " kinds, pear x" & seen("pear")
+    Sheet1.Range("J2").Value = Format(1234.5, "#,##0.00")
+    Sheet1.Range("J3").Value = Year(Date) > 2000 And Now > Date - 1
+    Sheet1.Range("J4").Formula = "=Twice(21)"
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+End Sub
+
+Public Sub Reach()
+    Dim fs As Object
+    Set fs = CreateObject("Scripting.FileSystemObject")
+End Sub
+
+Public Function Twice(ByVal x As Double) As Double
+    Twice = x * 2
+End Function
+"##;
 
 const BOOK: &str = r#"Attribute VB_Name = "ThisWorkbook"
 Attribute VB_PredeclaredId = True

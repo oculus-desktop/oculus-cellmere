@@ -139,6 +139,56 @@ private async void macros (Cellmere.Application app) {
     window.force_close ();
 }
 
+// ThisWorkbook.Save writes only after the user says so.
+private async void macro_save (Cellmere.Application app) {
+    string folder;
+    try {
+        folder = DirUtils.make_tmp ("cellmere-save-XXXXXX");
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+    var copy = File.new_for_path (Path.build_filename (folder, "macros.xlsm"));
+    try {
+        File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/macros.xlsm")
+            .copy (copy, FileCopyFlags.NONE);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.open_file (copy);
+    yield settle (1200);
+    var sheet = window.sheet_view;
+    yield sheet.run ("cm.macros.enable");
+    yield settle (500);
+
+    var before = bytes_of (copy);
+    window.macro_bar.run_macro.begin ("SaveItself");
+    var declined = yield dialog_on_screen ();
+    screenshot (declined, "macro-save");
+    declined.response (0);   // Don't Save, Save
+    yield settle (500);
+    assert (bytes_of (copy).compare (before) == 0);
+
+    window.macro_bar.run_macro.begin ("SaveItself");
+    var accepted = yield dialog_on_screen ();
+    accepted.response (1);
+    yield settle (800);
+    assert (bytes_of (copy).compare (before) != 0);
+    assert (!sheet.state.macro_running);
+    window.force_close ();
+    FileUtils.remove (copy.get_path ());
+    DirUtils.remove (folder);
+}
+
+private Bytes bytes_of (File file) {
+    try {
+        return file.load_bytes ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
+
 private async void drive (Cellmere.Application app) {
     app.hold ();
     dress ();
@@ -202,6 +252,7 @@ private async void drive (Cellmere.Application app) {
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
     yield macros (app);
+    yield macro_save (app);
     FileUtils.unlink (path);
     FileUtils.unlink (Path.build_filename (folder, "budget.pdf"));
     DirUtils.remove (folder);
