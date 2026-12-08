@@ -1,0 +1,25 @@
+[package]
+name = "cellmere-engine"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "C-ABI bridge between the Cellmere GTK4 UI and the GridCraft spreadsheet engine"
+
+[lib]
+name = "cellmere_engine"
+crate-type = ["cdylib", "rlib"]
+
+# GridCraft (MIT OR Apache-2.0), from our copy of the branch that adds VBA through tiny-vba
+# (see THIRD-PARTY.md). Pinned to an exact commit: bump deliberately and re-run `cargo test`.
+[dependencies]
+gridcraft-engine = { git = "https://github.com/oculus-desktop/gridcraft", rev = "f286fa187834802d67e41e5209a37fa6050a0bea" }
+gridcraft-chart = { git = "https://github.com/oculus-desktop/gridcraft", rev = "f286fa187834802d67e41e5209a37fa6050a0bea" }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+opt-level = 3
+# Unwind (not abort): every FFI entry point wraps the engine in catch_unwind so a malformed
+# workbook reports an error instead of killing the app.
+panic = "unwind"
