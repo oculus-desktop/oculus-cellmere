@@ -117,8 +117,24 @@ public class Cellmere.Application : Gtk.Application {
         win.present ();
         if (!recovery_offered) {
             recovery_offered = true;
-            win.offer_recovery ();
+            offer_recovery_once_placed (win);
         }
+    }
+
+    // A dialog shown before the compositor has placed its window lands in the corner of the screen,
+    // partly off it, so wait until the window has focus.
+    private void offer_recovery_once_placed (MainWindow win) {
+        if (win.is_active) {
+            win.offer_recovery ();
+            return;
+        }
+        ulong handler = 0;
+        handler = win.notify["is-active"].connect (() => {
+            if (win.is_active) {
+                win.disconnect (handler);
+                win.offer_recovery ();
+            }
+        });
     }
 
     protected override void open (File[] files, string hint) {

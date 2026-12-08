@@ -53,7 +53,10 @@ namespace Cellmere.Printing {
             page.render_for_printing (cr);
         });
 
+        // run() usually keeps its own main loop going until the job is done, so "done" can arrive before
+        // this method has paused. Resuming it then would run its earlier steps a second time and crash.
         var finished = false;
+        var waiting = false;
         Error? failure = null;
         operation.done.connect ((result) => {
             if (result == Gtk.PrintOperationResult.ERROR) {
@@ -64,10 +67,13 @@ namespace Cellmere.Printing {
                 }
             }
             finished = true;
-            print.callback ();
+            if (waiting) {
+                print.callback ();
+            }
         });
         operation.run (Gtk.PrintOperationAction.PRINT_DIALOG, parent);
         if (!finished) {
+            waiting = true;
             yield;
         }
         if (failure != null) {

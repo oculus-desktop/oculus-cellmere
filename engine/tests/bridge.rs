@@ -195,6 +195,16 @@ fn only_web_and_mail_links_are_offered() {
 }
 
 #[test]
+fn hyperlink_formulas_look_like_links() {
+    let mut b = bench();
+    set(&mut b, "A1", "=HYPERLINK(\"https://example.org/\",\"site\")");
+    set(&mut b, "A2", "plain");
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 3, 3]]})).unwrap();
+    let marked: Vec<bool> = v["cells"].as_array().unwrap().iter().map(|c| c["link"] == true).collect();
+    assert_eq!(marked, [true, false], "{v}");
+}
+
+#[test]
 fn sparklines_reach_the_viewport_with_something_to_draw() {
     let mut b = bench();
     for (cell, input) in [("A1", "1"), ("B1", "5"), ("C1", "2")] {

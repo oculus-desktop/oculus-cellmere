@@ -120,7 +120,13 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             if (files == null || files.data == null) {
                 return false;
             }
-            open_file (files.data);
+            File file = files.data;
+            if (file.query_exists ()) {
+                open_file (file);
+            } else {
+                // A source that passes only a path, as Files does, gives the sandbox no access to it.
+                show_unreachable_error (file.get_basename ());
+            }
             return true;
         });
         stack.add_controller (file_drop);
@@ -901,11 +907,18 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             use_markup = false,
             button_label = _("Show in Files")
         };
-        exported.button_clicked.connect (() => {
-            new Gtk.FileLauncher (File.new_for_path (path)).open_containing_folder.begin (this, null);
-        });
+        exported.button_clicked.connect (() => show_in_files.begin (path));
         toast_overlay.add_toast (exported);
         return true;
+    }
+
+    private async void show_in_files (string path) {
+        try {
+            yield new Gtk.FileLauncher (File.new_for_path (path)).open_containing_folder (this, null);
+        } catch (Error e) {
+            toast (_("Couldn’t show “%s” in Files").printf (Path.get_basename (path)));
+            message ("Show in Files failed: %s", e.message);
+        }
     }
 
     private string suggested_name (string extension) {
@@ -974,6 +987,19 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         });
         dialog.present ();
         message ("Save failed: %s", detail);
+    }
+
+    private void show_unreachable_error (string name) {
+        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
+            _("Couldn’t open “%s”").printf (name),
+            _("Dropping this file didn’t give Cellmere permission to read it. Use Open instead."),
+            "dialog-error", Gtk.ButtonsType.CLOSE
+        ) {
+            transient_for = this,
+            modal = true
+        };
+        dialog.response.connect (() => dialog.destroy ());
+        dialog.present ();
     }
 
     private void show_open_error (string name, string detail) {

@@ -246,7 +246,8 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         let value = sh.value(at);
         let (style, cfl) = look(&wb, si, sh, at, &mut cache.cf);
         let comment = sh.comments.contains_key(&at);
-        let link = sh.hyperlinks.contains_key(&at);
+        // Stored links and `HYPERLINK` formulas alike.
+        let link = gridcraft_engine::links::cell_link(&wb, si, at).is_some();
         let formula_shown = sh.show_formulas && sh.cell(at).is_some_and(|x| x.formula.is_some());
         if value == CellValue::Empty && !formula_shown && cfl.is_none() && !comment && !link && style == plain {
             continue;
