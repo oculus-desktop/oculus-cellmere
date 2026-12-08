@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.oculusdesktop.cellmere</id>
+  <launchable type="desktop-id">com.oculusdesktop.cellmere.desktop</launchable>
+  <translation type="gettext">com.oculusdesktop.cellmere</translation>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Cellmere</name>
+  <summary>Work with spreadsheets</summary>
+  <description>
+    <p>Cellmere is a spreadsheet for Oculus Desktop. Open a workbook, change it, calculate and save it again.</p>
+    <ul>
+      <li>Opens and saves Excel workbooks (XLSX and XLSM), CSV and TSV</li>
+      <li>Formulas with function suggestions, point-and-click references and autofill</li>
+      <li>Fonts, colours, borders, merged cells, number formats and frozen panes</li>
+      <li>Shows the charts and conditional formatting already in a workbook</li>
+      <li>Exports to PDF and prints</li>
+    </ul>
+    <p>Cellmere's interface is native to Oculus Desktop. Calculation and file handling use the open-source GridCraft engine, which is available under the MIT or Apache-2.0 licenses.</p>
+    <p>Complex workbooks may not look or behave exactly as they do in other spreadsheets. Cellmere is not affiliated with or endorsed by Microsoft.</p>
+  </description>
+
+  <categories>
+    <category>Office</category>
+    <category>Spreadsheet</category>
+  </categories>
+  <keywords>
+    <keyword>spreadsheet</keyword>
+    <keyword>xlsx</keyword>
+    <keyword>csv</keyword>
+    <keyword>office</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#6cc18f</color>
+    <color type="primary" scheme_preference="dark">#185c37</color>
+  </branding>
+
+  <content_rating type="oars-1.1" />
+
+  <provides>
+    <binary>com.oculusdesktop.cellmere</binary>
+    <mediatype>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</mediatype>
+    <mediatype>application/vnd.ms-excel.sheet.macroEnabled.12</mediatype>
+    <mediatype>application/vnd.ms-excel</mediatype>
+    <mediatype>text/csv</mediatype>
+    <mediatype>text/tab-separated-values</mediatype>
+  </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-07">
+      <description>
+        <p>First version.</p>
+      </description>
+    </release>
+  </releases>
+
+  <developer id="com.oculusdesktop">
+    <name translatable="no">Oculus Desktop Project</name>
+  </developer>
+  <url type="homepage">https://oculusdesktop.com/</url>
+  <url type="bugtracker">https://github.com/oculus-desktop/oculus-cellmere/issues</url>
+  <url type="vcs-browser">https://github.com/oculus-desktop/oculus-cellmere</url>
+</component>

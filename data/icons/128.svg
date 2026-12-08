@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e5f1ea"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f9455"/>
+      <stop offset="1" stop-color="#107c41"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dy="3"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- sheet -->
+  <g filter="url(#shadow)">
+    <path d="M28 10h50l26 26v78a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" fill="url(#paper)"/>
+    <path d="M28.5 10.5h49.3l25.7 25.7v77.8a5.5 5.5 0 0 1-5.5 5.5H28.5a5.5 5.5 0 0 1-5.5-5.5V16a5.5 5.5 0 0 1 5.5-5.5z" fill="none" stroke="#fff" stroke-opacity=".6"/>
+    <path d="M78 10v20a6 6 0 0 0 6 6h20z" fill="#c4e0cf"/>
+  </g>
+  <!-- header row and grid -->
+  <rect x="32" y="44" width="62" height="12" rx="2" fill="url(#head)"/>
+  <path d="M32 70h62M32 84h62M32 98h62M32 56v54h62V56M53 56v54M73 56v54" fill="none" stroke="#a9c9b6" stroke-width="1.5"/>
+  <!-- rising bars -->
+  <g stroke="#fff" stroke-width="2" filter="url(#shadow)">
+    <rect x="66" y="94" width="14" height="28" rx="2" fill="#6cc18f"/>
+    <rect x="82" y="80" width="14" height="42" rx="2" fill="#33a06a"/>
+    <rect x="98" y="64" width="14" height="58" rx="2" fill="#185c37"/>
+  </g>
+</svg>

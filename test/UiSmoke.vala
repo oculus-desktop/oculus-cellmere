@@ -1,0 +1,138 @@
+/*
+ * Copyright 2026 Oculus Desktop Project
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Drives the real window in a headless compositor: type values, calculate, save and reopen.
+// CELLMERE_SCREENSHOT=<folder> also writes pictures of the window there.
+
+private async void settle (uint ms) {
+    Timeout.add (ms, () => {
+        settle.callback ();
+        return Source.REMOVE;
+    });
+    yield;
+}
+
+private async void enter (Cellmere.SheetView sheet, string cell, string input) {
+    var result = yield sheet.run ("cm.commit", "{\"cell\":\"%s\",\"input\":%s}".printf (cell, quoted (input)));
+    assert (result.ok);
+}
+
+private string quoted (string text) {
+    var node = new Json.Node (Json.NodeType.VALUE);
+    node.set_string (text);
+    return Json.to_string (node, false);
+}
+
+private void screenshot (Gtk.Window window, string name) {
+    var folder = Environment.get_variable ("CELLMERE_SCREENSHOT");
+    if (folder == null) {
+        return;
+    }
+    var paintable = new Gtk.WidgetPaintable (window);
+    var snapshot = new Gtk.Snapshot ();
+    paintable.snapshot (snapshot, window.get_width (), window.get_height ());
+    var node = snapshot.free_to_node ();
+    if (node != null) {
+        window.get_renderer ().render_texture (node, null).save_to_png (Path.build_filename (folder, name + ".png"));
+    }
+}
+
+// Optional looks for the screenshots: the host's elementary themes, and the app's own icon.
+private void dress () {
+    var settings = Gtk.Settings.get_default ();
+    var icon_theme = Environment.get_variable ("CELLMERE_ICON_THEME");
+    if (icon_theme != null) {
+        settings.gtk_icon_theme_name = icon_theme;
+    }
+    var gtk_theme = Environment.get_variable ("CELLMERE_GTK_THEME");
+    if (gtk_theme != null) {
+        settings.gtk_theme_name = gtk_theme;
+    }
+    var icons = Environment.get_variable ("CELLMERE_APP_ICONS");
+    if (icons != null) {
+        Gtk.IconTheme.get_for_display (Gdk.Display.get_default ()).add_search_path (icons);
+    }
+}
+
+private async void drive (Cellmere.Application app) {
+    app.hold ();
+    dress ();
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    yield settle (800);
+    screenshot (window, "welcome");
+
+    window.start_new ();
+    yield settle (800);
+    var sheet = window.sheet_view;
+    assert (sheet.state.is_open);
+
+    string[] cells = { "A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4" };
+    string[] values = { "Item", "Cost", "Rent", "1200", "Food", "450.5", "Total", "=SUM(B2:B3)" };
+    for (int i = 0; i < cells.length; i++) {
+        yield enter (sheet, cells[i], values[i]);
+    }
+    yield sheet.run ("home.bold", "{\"range\":\"A1:B1\"}");
+    yield sheet.run ("home.fillColor", "{\"range\":\"A1:B1\",\"color\":\"#C4E0CF\"}");
+    yield sheet.run ("home.borders", "{\"range\":\"A4:B4\",\"preset\":\"top\"}");
+    yield sheet.run ("selection.set", "{\"range\":\"B2:B4\",\"active\":\"B4\"}");
+    assert (sheet.state.edit_text == "=SUM(B2:B3)");
+    assert (window.has_unsaved_changes ());
+    yield settle (500);
+    screenshot (window, "editing");
+
+    // Typing a formula offers function names.
+    yield sheet.run ("selection.set", "{\"range\":\"C2\"}");
+    sheet.begin_edit ("=SU");
+    yield settle (600);
+    assert (sheet.hints_shown);
+    screenshot (window, "typing");
+    sheet.cancel_edit ();
+
+    var folder = DirUtils.make_tmp ("cellmere-smoke-XXXXXX");
+    var path = Path.build_filename (folder, "budget.xlsx");
+    assert (yield window.save_to (path));
+    assert (!window.has_unsaved_changes ());
+    assert (yield window.export_pdf_to (Path.build_filename (folder, "budget.pdf")));
+
+    var second = new Cellmere.MainWindow (app);
+    second.present ();
+    second.open_file (File.new_for_path (path));
+    yield settle (1200);
+    assert (second.sheet_view.state.is_open);
+    yield second.sheet_view.run ("selection.set", "{\"range\":\"B4\"}");
+    assert (second.sheet_view.state.edit_text == "=SUM(B2:B3)");
+    assert (!second.has_unsaved_changes ());
+
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+    yield settle (600);
+    screenshot (second, "dark");
+
+    second.force_close ();
+    window.force_close ();
+    FileUtils.unlink (path);
+    FileUtils.unlink (Path.build_filename (folder, "budget.pdf"));
+    DirUtils.remove (folder);
+    app.release ();
+}
+
+int main (string[] args) {
+    if (Environment.get_variable ("CELLMERE_HEADLESS") == null) {
+        print ("skipped: run through tools/test-headless.sh\n");
+        return 77;
+    }
+    var app = new Cellmere.Application ();
+    app.flags |= ApplicationFlags.NON_UNIQUE;
+    var done = false;
+    app.startup.connect_after (() => drive.begin (app, (obj, res) => {
+        drive.end (res);
+        done = true;
+    }));
+    var status = app.run ({ args[0] });
+    return status == 0 && done ? 0 : 1;
+}

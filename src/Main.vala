@@ -4,5 +4,5 @@
  */
 
 int main (string[] args) {
-    return new Quill.Application ().run (args);
+    return new Cellmere.Application ().run (args);
 }

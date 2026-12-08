@@ -1,8 +1,11 @@
 //! One workbook per window: the engine session and everything Cellmere adds around it.
 
+use std::sync::{Arc, Weak};
+
 use gridcraft_engine::core::CellRef;
-use gridcraft_engine::model::Visibility;
-use gridcraft_engine::{DocState, Session, display};
+use gridcraft_engine::io::{self, FileKind};
+use gridcraft_engine::model::{Visibility, Workbook};
+use gridcraft_engine::{DocState, Session, display, links};
 use serde_json::{Value, json};
 
 use crate::save;
@@ -11,8 +14,9 @@ use crate::view::ViewCache;
 pub struct Workbench {
     pub session: Session,
     pub(crate) cache: ViewCache,
-    /// Bumped by everything that can change what is on screen.
-    pub generation: u64,
+    /// Counts changes to the workbook's content. Moving the selection does not change it.
+    generation: u64,
+    seen: Weak<Workbook>,
 }
 
 /// GridCraft's own macros and scripts are not Excel macros, and nothing in Cellmere offers them,
@@ -38,7 +42,7 @@ impl Default for Workbench {
 
 impl Workbench {
     pub fn new() -> Self {
-        Workbench { session: fresh_session(), cache: ViewCache::default(), generation: 0 }
+        Workbench { session: fresh_session(), cache: ViewCache::default(), generation: 0, seen: Weak::new() }
     }
 
     pub fn doc(&self) -> Result<&DocState, String> {
@@ -48,7 +52,19 @@ impl Workbench {
     fn replace(&mut self, session: Session) {
         self.session = session;
         self.cache = ViewCache::default();
-        self.generation += 1;
+        self.seen = Weak::new();
+    }
+
+    /// Every change gives the workbook a new address (the `Weak` keeps the old one from being
+    /// reused), so comparing addresses is enough.
+    pub fn generation(&mut self) -> u64 {
+        if let Ok(doc) = self.session.doc()
+            && !self.seen.upgrade().is_some_and(|old| Arc::ptr_eq(&old, &doc.wb))
+        {
+            self.seen = Arc::downgrade(&doc.wb);
+            self.generation += 1;
+        }
+        self.generation
     }
 
     pub fn new_workbook(&mut self) -> Result<(), String> {
@@ -74,19 +90,19 @@ impl Workbench {
         if blocked(command) {
             return Err(format!("`{command}` is not available in Cellmere"));
         }
-        let result = match command {
+        match command {
             "cm.commit" => self.commit(&params),
             "cm.stats" => self.stats(),
+            "cm.snapshot" => self.snapshot(&params),
+            "cm.detach" => self.detach(&params),
+            "cm.link" => self.link(&params),
             "cm.save" | "cm.exportPdf" => match params.get("path").and_then(Value::as_str) {
                 Some(path) if command == "cm.save" => save::save(&mut self.session, path),
                 Some(path) => save::export_pdf(&mut self.session, path),
                 None => Err("path is required".to_owned()),
             },
             _ => self.session.execute(command, params).map_err(|e| e.to_string()),
-        };
-        // Even a failed command may have moved the selection, so always redraw.
-        self.generation += 1;
-        result
+        }
     }
 
     /// Enters what was typed into a cell: `{input, sheet?, cell?, force?, fill?}`. Unlike the
@@ -129,8 +145,58 @@ impl Workbench {
                   "min": (s.numeric > 0).then_some(s.min), "max": (s.numeric > 0).then_some(s.max)}))
     }
 
+    /// Writes a copy of the workbook for crash recovery: `{path}` (.xlsx or .xlsm). The workbook
+    /// keeps its own file and stays unsaved.
+    fn snapshot(&mut self, params: &Value) -> Result<Value, String> {
+        let path = params.get("path").and_then(Value::as_str).ok_or("path is required")?;
+        let doc = self.doc()?;
+        let bytes = io::save_bytes_as(&doc.wb, path, FileKind::Xlsx).map_err(|e| e.to_string())?;
+        std::fs::write(path, &bytes).map_err(|e| format!("{path}: {e}"))?;
+        Ok(json!({"bytes": bytes.len()}))
+    }
+
+    /// Cuts a recovered copy loose from the file it was read from: `{title}`. It counts as unsaved
+    /// until saved somewhere.
+    fn detach(&mut self, params: &Value) -> Result<Value, String> {
+        let title = params.get("title").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let doc = self.session.doc_mut().map_err(|e| e.to_string())?;
+        doc.path = None;
+        doc.title = title;
+        doc.saved = Arc::new(Workbook::new());
+        Ok(Value::Null)
+    }
+
+    /// Follows the active cell's link as far as the engine may: `{cell?}`. A place in the workbook
+    /// is selected; an outside address is returned for the user to confirm, and only web and mail
+    /// addresses ever are.
+    fn link(&mut self, params: &Value) -> Result<Value, String> {
+        let doc = self.doc()?;
+        let at = match params.get("cell").and_then(Value::as_str) {
+            Some(a1) => CellRef::parse(a1).ok_or("not a cell reference")?,
+            None => doc.selection.active,
+        };
+        let link = links::cell_link(&doc.wb, doc.wb.active_sheet(), at).ok_or("There's no link in this cell.")?;
+        match links::classify(&link.target) {
+            links::LinkKind::Internal(reference) => self
+                .session
+                .execute("edit.goTo", json!({"reference": reference.trim_start_matches('#')}))
+                .map(|_| json!({"kind": "internal"}))
+                .map_err(|e| e.to_string()),
+            links::LinkKind::External(url) => {
+                let scheme = url.split_once(':').map(|(s, _)| s.to_ascii_lowercase()).unwrap_or_default();
+                if matches!(scheme.as_str(), "http" | "https" | "mailto") {
+                    Ok(json!({"kind": "external", "url": url}))
+                } else {
+                    Err(format!("Cellmere opens only web and email links, not “{url}”."))
+                }
+            }
+            links::LinkKind::Refused(why) => Err(why),
+        }
+    }
+
     /// Everything the window chrome needs, or `{"open": false}`.
-    pub fn state(&self) -> Value {
+    pub fn state(&mut self) -> Value {
+        let generation = self.generation();
         let Ok(doc) = self.doc() else { return json!({"open": false}) };
         let wb = &doc.wb;
         let active = wb.active_sheet();
@@ -148,8 +214,8 @@ impl Workbench {
         let edit = if display::formula_hidden(wb, sheet, cell) { String::new() } else { display::edit_text(wb, sheet, cell) };
         json!({
             "open": true,
-            "generation": self.generation,
-            "dirty": !std::sync::Arc::ptr_eq(&doc.wb, &doc.saved) && doc.wb != doc.saved,
+            "generation": generation,
+            "dirty": !Arc::ptr_eq(&doc.wb, &doc.saved) && doc.wb != doc.saved,
             "path": doc.path,
             "title": doc.title,
             "readOnly": doc.read_only_source.is_some(),

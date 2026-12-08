@@ -9,7 +9,7 @@ namespace CellmereEngine {
     }
 
     [Compact]
-    [CCode (cname = "CmSession", free_function = "cm_session_free")]
+    [CCode (cname = "CmSession", free_function = "cm_session_free", cprefix = "cm_session_")]
     public class Session {
         [CCode (cname = "cm_session_new")]
         public Session ();
@@ -18,35 +18,19 @@ namespace CellmereEngine {
         public Status open (string path, string? options_json);
         public Status new_workbook ();
         public Status run (string command, string? params_json);
+        // These return strings owned by the engine; free them with string_free.
         [CCode (cname = "cm_session_state")]
-        private char* raw_state ();
+        public char* state_raw ();
         [CCode (cname = "cm_session_take_requests")]
-        private char* raw_requests ();
+        public char* requests_raw ();
         [CCode (cname = "cm_session_axis")]
-        private char* raw_axis (int sheet, int columns);
+        public char* axis_raw (int sheet, int columns);
         [CCode (cname = "cm_session_viewport")]
-        private char* raw_viewport (string request_json);
+        public char* viewport_raw (string request_json);
         [CCode (cname = "cm_session_chart")]
-        private char* raw_chart (int sheet, uint32 id, float width, float height);
-
-        public string? state () { return take (raw_state ()); }
-        public string? requests () { return take (raw_requests ()); }
-        public string? axis (int sheet, bool columns) { return take (raw_axis (sheet, columns ? 1 : 0)); }
-        public string? viewport (string request_json) { return take (raw_viewport (request_json)); }
-        public string? chart (int sheet, uint32 id, float width, float height) {
-            return take (raw_chart (sheet, id, width, height));
-        }
+        public char* chart_raw (int sheet, uint32 id, float width, float height);
     }
 
     [CCode (cname = "cm_string_free")]
-    private void string_free (char* s);
-
-    private string? take (char* s) {
-        if (s == null) {
-            return null;
-        }
-        string copy = ((string) s).dup ();
-        string_free (s);
-        return copy;
-    }
+    public void string_free (char* s);
 }

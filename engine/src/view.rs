@@ -200,7 +200,7 @@ fn pane(v: &Value) -> Option<Pane> {
 /// `{generation, gridlines, headings, styles, cells, merges, charts, buttons}`; `cells` lists only
 /// cells that show something, with `s` indexing `styles`.
 pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String> {
-    let generation = bench.generation;
+    let generation = bench.generation();
     let wb = bench.doc()?.wb.clone();
     let si = request.get("sheet").and_then(Value::as_u64).map_or_else(|| wb.active_sheet(), |n| n as usize);
     let sh = sheet_of(&wb, si)?;

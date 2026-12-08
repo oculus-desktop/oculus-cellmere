@@ -1,0 +1,169 @@
+/*
+ * Copyright 2026 Oculus Desktop Project
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// The sheets of the workbook, under the grid. Right-click or double-click a tab to rename, move
+// or delete it.
+public class Cellmere.SheetTabs : Gtk.Box {
+    private SheetView sheet;
+    private Gtk.Box tabs = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+    private string shown = "";
+
+    public SheetTabs (SheetView sheet) {
+        this.sheet = sheet;
+        add_css_class ("cellmere-tabs");
+        spacing = 6;
+        tabs.add_css_class ("linked");
+        var scroller = new Gtk.ScrolledWindow () {
+            child = tabs,
+            hexpand = true,
+            vscrollbar_policy = Gtk.PolicyType.NEVER,
+            hscrollbar_policy = Gtk.PolicyType.EXTERNAL,
+            propagate_natural_width = true
+        };
+        append (scroller);
+        var add = new Gtk.Button.from_icon_name ("list-add-symbolic") {
+            tooltip_text = _("New Sheet"),
+            action_name = "win.insert-sheet",
+            css_classes = { "flat" }
+        };
+        add.update_property (Gtk.AccessibleProperty.LABEL, _("New Sheet"), -1);
+        prepend (add);
+    }
+
+    public void sync () {
+        var state = sheet.state;
+        var key = new StringBuilder ();
+        key.append_printf ("%d", state.sheet);
+        foreach (var tab in state.tabs) {
+            key.append_printf ("\n%s\t%s\t%s", tab.name, tab.shown.to_string (), tab.color ?? "");
+        }
+        if (key.str == shown) {
+            return;
+        }
+        shown = key.str;
+        for (var child = tabs.get_first_child (); child != null; child = tabs.get_first_child ()) {
+            tabs.remove (child);
+        }
+        for (int i = 0; i < state.tabs.length; i++) {
+            if (state.tabs[i].shown) {
+                tabs.append (button (i, state.tabs[i], i == state.sheet));
+            }
+        }
+    }
+
+    private Gtk.ToggleButton button (int index, Engine.Tab tab, bool active) {
+        var label = new Gtk.Label (tab.name);
+        if (tab.color != null) {
+            // The workbook's own tab colour, as a stripe under the name.
+            var attributes = new Pango.AttrList ();
+            Pango.Color color = {};
+            if (color.parse (tab.color)) {
+                attributes.insert (Pango.attr_underline_new (Pango.Underline.SINGLE));
+                attributes.insert (Pango.attr_underline_color_new (color.red, color.green, color.blue));
+                label.attributes = attributes;
+            }
+        }
+        var button = new Gtk.ToggleButton () { child = label, active = active, css_classes = { "flat" } };
+        button.clicked.connect (() => {
+            button.active = true;
+            activate_sheet.begin (index);
+        });
+        var menu_click = new Gtk.GestureClick () { button = 0 };
+        menu_click.pressed.connect ((presses, x, y) => {
+            var secondary = menu_click.get_current_button () == Gdk.BUTTON_SECONDARY;
+            if (secondary) {
+                show_menu (button, index);
+            } else if (presses == 2) {
+                rename (index);
+            }
+        });
+        button.add_controller (menu_click);
+        return button;
+    }
+
+    private async void activate_sheet (int index) {
+        // A formula being typed may point at another sheet; anything else is entered first.
+        if (sheet.is_editing && !sheet.edit_is_formula) {
+            if (!yield sheet.commit_edit ()) {
+                return;
+            }
+        }
+        yield sheet.run ("sheet.activate", "{\"sheet\":%d}".printf (index));
+        if (!sheet.is_editing) {
+            sheet.grab_focus ();
+        }
+    }
+
+    private void show_menu (Gtk.Widget over, int index) {
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+        var popover = new Gtk.Popover () { child = box, has_arrow = false };
+        popover.set_parent (over);
+        popover.closed.connect (() => Idle.add (() => {
+            popover.unparent ();
+            return Source.REMOVE;
+        }));
+        item (box, popover, _("Rename…"), () => rename (index));
+        item (box, popover, _("Move Left"), () => move (index, index - 1));
+        item (box, popover, _("Move Right"), () => move (index, index + 1));
+        item (box, popover, _("Hide"), () => sheet.run.begin ("sheet.hide", "{\"sheet\":%d}".printf (index)));
+        item (box, popover, _("Unhide All"), () => unhide_all.begin ());
+        item (box, popover, _("Delete…"), () => remove_sheet.begin (index));
+        popover.popup ();
+    }
+
+    private delegate void ItemFunc ();
+
+    private static void item (Gtk.Box box, Gtk.Popover popover, string label, owned ItemFunc run) {
+        var button = new Gtk.Button () {
+            child = new Gtk.Label (label) { xalign = 0 },
+            css_classes = { "flat" }
+        };
+        button.clicked.connect (() => {
+            popover.popdown ();
+            run ();
+        });
+        box.append (button);
+    }
+
+    private void move (int from, int to) {
+        if (to >= 0 && to < sheet.state.tabs.length) {
+            sheet.run.begin ("sheet.move", "{\"sheet\":%d,\"to\":%d}".printf (from, to));
+        }
+    }
+
+    private async void unhide_all () {
+        for (int i = 0; i < sheet.state.tabs.length; i++) {
+            if (!sheet.state.tabs[i].shown) {
+                yield sheet.run ("sheet.unhide", "{\"sheet\":%d}".printf (i));
+            }
+        }
+    }
+
+    private void rename (int index) {
+        var entry = new Gtk.Entry () { text = sheet.state.tabs[index].name, activates_default = true };
+        var form = new Form ();
+        form.row (_("Name"), entry);
+        var panel = new Panel (_("Rename Sheet"), form, 360, _("Rename"));
+        panel.applied.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("sheet").add_int_value (index);
+            b.set_member_name ("name").add_string_value (entry.text).end_object ();
+            sheet.run.begin ("sheet.rename", Json.to_string (b.get_root (), false));
+        });
+        panel.show_over (this);
+    }
+
+    private async void remove_sheet (int index) {
+        var dialog = new AlertDialog (_("Delete the sheet “%s”?").printf (sheet.state.tabs[index].name),
+                                      _("Everything on it will be removed."));
+        dialog.add_response ("cancel", _("Cancel"));
+        dialog.add_response ("delete", _("Delete Sheet"));
+        dialog.set_response_appearance ("delete", Appearance.DESTRUCTIVE);
+        dialog.close_response = "cancel";
+        if ((yield dialog.choose (this)) == "delete") {
+            yield sheet.run ("home.deleteSheet", "{\"sheet\":%d}".printf (index));
+        }
+    }
+}

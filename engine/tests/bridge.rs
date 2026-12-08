@@ -129,3 +129,67 @@ fn a_csv_save_counts_as_saved_and_pdf_export_writes_a_pdf() {
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_recovered_copy_is_separate_and_unsaved() {
+    let dir = std::env::temp_dir().join(format!("cellmere-recovery-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("copy.xlsx");
+    let copy = copy.to_str().unwrap();
+    let mut b = bench();
+    set(&mut b, "A1", "unsaved work");
+    b.run("cm.snapshot", json!({"path": copy})).unwrap();
+    assert!(b.state()["path"].is_null(), "a snapshot must not become the workbook's file");
+    assert_eq!(b.state()["dirty"], true);
+
+    let mut next = Workbench::new();
+    next.open(copy, json!({})).unwrap();
+    next.run("cm.detach", json!({"title": "Budget"})).unwrap();
+    let state = next.state();
+    assert!(state["path"].is_null());
+    assert_eq!(state["title"], "Budget");
+    assert_eq!(state["dirty"], true);
+    assert_eq!(shown(&mut next, 0, 0).unwrap()["t"], "unsaved work");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn every_command_the_interface_calls_exists() {
+    let b = bench();
+    let known: Vec<String> = b.session.commands().iter().map(|c| c.id.to_string()).collect();
+    let mut missing = Vec::new();
+    for entry in walk(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../src"))) {
+        let text = std::fs::read_to_string(&entry).unwrap();
+        for part in text.split('"').skip(1).step_by(2) {
+            let Some((group, name)) = part.split_once('.') else { continue };
+            let engine_group = ["home", "edit", "view", "sheet", "selection", "file", "formulas", "range"].contains(&group);
+            if engine_group && !name.is_empty() && name.chars().all(char::is_alphanumeric) && !known.contains(&part.to_owned()) {
+                missing.push(part.to_owned());
+            }
+        }
+    }
+    assert!(missing.is_empty(), "unknown commands: {missing:?}");
+}
+
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .flat_map(|e| {
+            let path = e.unwrap().path();
+            if path.is_dir() { walk(&path) } else { vec![path] }
+        })
+        .filter(|p| p.extension().is_some_and(|x| x == "vala"))
+        .collect()
+}
+
+#[test]
+fn only_web_and_mail_links_are_offered() {
+    let mut b = bench();
+    set(&mut b, "A1", "=HYPERLINK(\"https://example.org/\",\"site\")");
+    set(&mut b, "A2", "=HYPERLINK(\"file:///etc/passwd\",\"no\")");
+    set(&mut b, "A3", "=HYPERLINK(\"#B7\",\"here\")");
+    assert_eq!(b.run("cm.link", json!({"cell": "A1"})).unwrap()["url"], "https://example.org/");
+    assert!(b.run("cm.link", json!({"cell": "A2"})).is_err());
+    assert_eq!(b.run("cm.link", json!({"cell": "A3"})).unwrap()["kind"], "internal");
+    assert_eq!(b.state()["active"], json!([6, 1]));
+}
