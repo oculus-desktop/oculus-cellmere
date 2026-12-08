@@ -66,6 +66,7 @@ public class Cellmere.SheetTabs : Gtk.Box {
             }
         }
         var button = new Gtk.ToggleButton () { child = label, active = active, css_classes = { "flat" } };
+        button.update_property (Gtk.AccessibleProperty.LABEL, tab.name, -1);
         button.clicked.connect (() => {
             button.active = true;
             activate_sheet.begin (index);

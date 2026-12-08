@@ -1,0 +1,32 @@
+app-id: com.oculusdesktop.cellmere
+runtime: com.oculusdesktop.Platform
+runtime-version: '27.0'
+sdk: com.oculusdesktop.Sdk
+command: com.oculusdesktop.cellmere
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # No filesystem, network or session-bus access, for the app or its macros: files come from the
+  # file chooser and document portals, links and printing go through portals too.
+
+build-options:
+  env:
+    CARGO_HOME: /run/build/cellmere/cargo
+    CARGO_NET_OFFLINE: 'true'
+
+modules:
+  - name: cellmere
+    buildsystem: meson
+    sources:
+      - type: dir
+        path: .
+        skip:
+          - .flatpak-builder
+          - engine/target
+          - build
+      # Offline crates and git checkouts for the engine. Regenerate whenever engine/Cargo.lock changes:
+      #   flatpak-cargo-generator.py engine/Cargo.lock -o cargo-sources.json
+      - cargo-sources.json

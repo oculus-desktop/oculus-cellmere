@@ -1,0 +1,929 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the com.oculusdesktop.cellmere package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: com.oculusdesktop.cellmere\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-07 20:08-0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: data/com.oculusdesktop.cellmere.desktop.in:5
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:9 src/MainWindow.vala:46
+#: src/MainWindow.vala:168 src/MainWindow.vala:1065
+msgid "Cellmere"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.desktop.in:6
+msgid "Spreadsheet"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.desktop.in:7
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:10
+msgid "Work with spreadsheets"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.desktop.in:9
+msgid "spreadsheet;excel;xlsx;xlsm;csv;table;calculate;office;"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.desktop.in:22 src/MainWindow.vala:70
+#: src/MainWindow.vala:173 src/MainWindow.vala:1020
+msgid "New Spreadsheet"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:12
+msgid ""
+"Cellmere is a spreadsheet for Oculus Desktop. Open a workbook, change it, "
+"calculate and save it again."
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:14
+msgid "Opens and saves Excel workbooks (XLSX and XLSM), CSV and TSV"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:15
+msgid ""
+"Formulas with function suggestions, point-and-click references and autofill"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:16
+msgid "Fonts, colours, borders, merged cells, number formats and frozen panes"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:17
+msgid "Shows the charts and conditional formatting already in a workbook"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:18
+msgid ""
+"Runs many Excel macros once you allow it, without giving them access to your "
+"files or the network"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:19
+msgid "Exports to PDF and prints"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:21
+msgid ""
+"Cellmere's interface is native to Oculus Desktop. Calculation and file "
+"handling use the open-source GridCraft engine, which is available under the "
+"MIT or Apache-2.0 licenses. Macros use the open-source tiny-vba engine."
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:22
+msgid ""
+"Complex workbooks may not look or behave exactly as they do in other "
+"spreadsheets. Cellmere is not affiliated with or endorsed by Microsoft."
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:30
+msgid "spreadsheet"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:31
+msgid "xlsx"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:32
+msgid "csv"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:33
+msgid "office"
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:63
+msgid "First version."
+msgstr ""
+
+#: data/com.oculusdesktop.cellmere.metainfo.xml.in:69
+msgid "Oculus Desktop Project"
+msgstr ""
+
+#: src/Application.vala:18
+msgid "Start a new spreadsheet"
+msgstr ""
+
+#: src/MainWindow.vala:41
+msgid "Excel Workbook (.xlsx)"
+msgstr ""
+
+#: src/MainWindow.vala:41
+msgid "Excel Macro-Enabled Workbook (.xlsm)"
+msgstr ""
+
+#: src/MainWindow.vala:42
+msgid "Comma-Separated Values (.csv)"
+msgstr ""
+
+#: src/MainWindow.vala:42
+msgid "Tab-Separated Values (.tsv)"
+msgstr ""
+
+#: src/MainWindow.vala:66
+msgid "Work It Out"
+msgstr ""
+
+#: src/MainWindow.vala:67
+msgid ""
+"Start a new spreadsheet or open an existing one. Cellmere works with Excel "
+"workbooks, CSV and TSV."
+msgstr ""
+
+#: src/MainWindow.vala:70
+msgid "Start with an empty sheet"
+msgstr ""
+
+#: src/MainWindow.vala:72
+msgid "Open a Spreadsheet…"
+msgstr ""
+
+#: src/MainWindow.vala:72
+msgid "Choose a file from your computer"
+msgstr ""
+
+#: src/MainWindow.vala:91 src/MainWindow.vala:93 src/Widgets/MacroBar.vala:36
+#: src/Widgets/MacroBar.vala:38
+msgid "Dismiss"
+msgstr ""
+
+#: src/MainWindow.vala:153 src/MainWindow.vala:1031
+msgid "Undo"
+msgstr ""
+
+#: src/MainWindow.vala:154 src/MainWindow.vala:1032
+msgid "Redo"
+msgstr ""
+
+#: src/MainWindow.vala:159
+msgid "Main Menu"
+msgstr ""
+
+#: src/MainWindow.vala:163 src/MainWindow.vala:166 src/MainWindow.vala:1042
+msgid "Find…"
+msgstr ""
+
+#: src/MainWindow.vala:174 src/MainWindow.vala:1021
+msgid "Open…"
+msgstr ""
+
+#: src/MainWindow.vala:175 src/MainWindow.vala:769 src/MainWindow.vala:1022
+msgid "Save"
+msgstr ""
+
+#: src/MainWindow.vala:185
+msgid "Freeze Panes at Selection"
+msgstr ""
+
+#: src/MainWindow.vala:186
+msgid "Unfreeze Panes"
+msgstr ""
+
+#: src/MainWindow.vala:187
+msgid "Full Screen"
+msgstr ""
+
+#: src/MainWindow.vala:191 src/MainWindow.vala:968 src/MainWindow.vala:1023
+msgid "Save As…"
+msgstr ""
+
+#: src/MainWindow.vala:192
+msgid "Export to PDF…"
+msgstr ""
+
+#: src/MainWindow.vala:193 src/MainWindow.vala:1024
+msgid "Print…"
+msgstr ""
+
+#: src/MainWindow.vala:194 src/MainWindow.vala:1040
+msgid "Run Macro…"
+msgstr ""
+
+#: src/MainWindow.vala:196
+msgid "Open Recent"
+msgstr ""
+
+#: src/MainWindow.vala:200 src/MainWindow.vala:1014 src/MainWindow.vala:1049
+msgid "Preferences"
+msgstr ""
+
+#: src/MainWindow.vala:201 src/MainWindow.vala:1050 src/MainWindow.vala:1058
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+#: src/MainWindow.vala:202
+msgid "About Cellmere"
+msgstr ""
+
+#: src/MainWindow.vala:360
+msgid "Unsaved changes"
+msgstr ""
+
+#: src/MainWindow.vala:371
+msgid "There are unsaved changes in a spreadsheet"
+msgstr ""
+
+#: src/MainWindow.vala:388 src/MainWindow.vala:967 src/Widgets/Dialogs.vala:122
+#: src/Widgets/FindBar.vala:23 src/Widgets/FindBar.vala:24
+#: src/Widgets/MacroBar.vala:235
+msgid "Close"
+msgstr ""
+
+#: src/MainWindow.vala:405
+msgid "Cellmere opens only web and email links."
+msgstr ""
+
+#: src/MainWindow.vala:408
+msgid "Open this link?"
+msgstr ""
+
+#: src/MainWindow.vala:409 src/MainWindow.vala:610 src/MainWindow.vala:767
+#: src/MainWindow.vala:834 src/Widgets/Dialogs.vala:117
+#: src/Widgets/MacroBar.vala:113 src/Widgets/MacroBar.vala:315
+#: src/Widgets/SheetTabs.vala:161
+msgid "Cancel"
+msgstr ""
+
+#: src/MainWindow.vala:410 src/Widgets/SheetView.vala:421
+msgid "Open Link"
+msgstr ""
+
+#: src/MainWindow.vala:419
+msgid "Couldn’t open the link"
+msgstr ""
+
+#. A typed value broke the cell's validation rule.
+#: src/MainWindow.vala:426
+msgid "That value is not allowed here"
+msgstr ""
+
+#: src/MainWindow.vala:427
+msgid "Keep Editing"
+msgstr ""
+
+#: src/MainWindow.vala:429
+msgid "Enter Anyway"
+msgstr ""
+
+#: src/MainWindow.vala:473
+msgid "Couldn’t create a new spreadsheet"
+msgstr ""
+
+#: src/MainWindow.vala:477 src/Recovery.vala:70
+msgid "Untitled Spreadsheet"
+msgstr ""
+
+#: src/MainWindow.vala:484 src/MainWindow.vala:1019
+msgid "Spreadsheets"
+msgstr ""
+
+#: src/MainWindow.vala:488
+msgid "All Files"
+msgstr ""
+
+#: src/MainWindow.vala:494
+msgid "Open a Spreadsheet"
+msgstr ""
+
+#: src/MainWindow.vala:528
+#, c-format
+msgid "Save changes to “%s” before opening another spreadsheet?"
+msgstr ""
+
+#: src/MainWindow.vala:528 src/MainWindow.vala:682
+msgid "Discard"
+msgstr ""
+
+#: src/MainWindow.vala:541
+msgid ""
+"Cellmere can’t read files straight from an online account. Open it from "
+"Files, or choose it with Open…"
+msgstr ""
+
+#: src/MainWindow.vala:594
+msgid ""
+"Only the values were imported from this OpenDocument file: no formulas or "
+"formatting. Saving will not change the original."
+msgstr ""
+
+#: src/MainWindow.vala:596
+msgid ""
+"This older Excel file was only partly imported. Saving will not change the "
+"original."
+msgstr ""
+
+#: src/MainWindow.vala:605
+msgid "Password"
+msgstr ""
+
+#: src/MainWindow.vala:606
+#, c-format
+msgid "Enter the password for “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:611
+msgid "Open"
+msgstr ""
+
+#: src/MainWindow.vala:635
+msgid "No Recent Spreadsheets"
+msgstr ""
+
+#: src/MainWindow.vala:680
+msgid "Recover Unsaved Spreadsheets?"
+msgstr ""
+
+#: src/MainWindow.vala:681
+#, c-format
+msgid ""
+"Cellmere closed before these spreadsheets were saved:\n"
+"\n"
+"%s"
+msgstr ""
+
+#: src/MainWindow.vala:683
+msgid "Ask Later"
+msgstr ""
+
+#: src/MainWindow.vala:684
+msgid "Recover"
+msgstr ""
+
+#: src/MainWindow.vala:766
+msgid "If you don’t save, your changes will be permanently lost."
+msgstr ""
+
+#: src/MainWindow.vala:780
+#, c-format
+msgid "Save changes to “%s” before closing?"
+msgstr ""
+
+#: src/MainWindow.vala:780
+msgid "Close Without Saving"
+msgstr ""
+
+#: src/MainWindow.vala:814
+msgid "Save As"
+msgstr ""
+
+#: src/MainWindow.vala:824
+msgid "Save only the current sheet as text?"
+msgstr ""
+
+#: src/MainWindow.vala:825
+msgid ""
+"Formatting, formulas, charts and other sheets are not kept. Save a copy "
+"as .xlsx to keep everything."
+msgstr ""
+
+#: src/MainWindow.vala:827
+msgid "Save without the macros?"
+msgstr ""
+
+#: src/MainWindow.vala:828
+msgid "Only a .xlsm file can hold this workbook’s macros."
+msgstr ""
+
+#: src/MainWindow.vala:835
+msgid "Save Anyway"
+msgstr ""
+
+#: src/MainWindow.vala:876
+#, c-format
+msgid "Couldn’t print “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:885
+msgid "Export as PDF"
+msgstr ""
+
+#: src/MainWindow.vala:896
+#, c-format
+msgid "Couldn’t export “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:900
+#, c-format
+msgid "Exported “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:902
+msgid "Show in Files"
+msgstr ""
+
+#: src/MainWindow.vala:912
+msgid "Untitled"
+msgstr ""
+
+#: src/MainWindow.vala:928
+msgid "PDF Document (.pdf)"
+msgstr ""
+
+#: src/MainWindow.vala:944
+#, c-format
+msgid "Saving as “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:959
+#, c-format
+msgid "Couldn’t save “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:960
+msgid ""
+"Your changes are still in the spreadsheet. Try saving under another name or "
+"in another folder."
+msgstr ""
+
+#: src/MainWindow.vala:984
+#, c-format
+msgid "Couldn’t open “%s”"
+msgstr ""
+
+#: src/MainWindow.vala:985
+msgid "The file may be damaged, or in a format Cellmere can’t read."
+msgstr ""
+
+#: src/MainWindow.vala:1012
+msgid "Saving"
+msgstr ""
+
+#: src/MainWindow.vala:1013
+msgid "Default file format:"
+msgstr ""
+
+#: src/MainWindow.vala:1025
+msgid "Quit"
+msgstr ""
+
+#: src/MainWindow.vala:1026
+msgid "Editing"
+msgstr ""
+
+#: src/MainWindow.vala:1027
+msgid "Edit Cell"
+msgstr ""
+
+#: src/MainWindow.vala:1028
+msgid "Fill Selection with Entry"
+msgstr ""
+
+#: src/MainWindow.vala:1029
+msgid "Fill Down"
+msgstr ""
+
+#: src/MainWindow.vala:1030
+msgid "Fill Right"
+msgstr ""
+
+#: src/MainWindow.vala:1033 src/Widgets/SheetView.vala:409
+msgid "Cut"
+msgstr ""
+
+#: src/MainWindow.vala:1034 src/Widgets/SheetView.vala:410
+msgid "Copy"
+msgstr ""
+
+#: src/MainWindow.vala:1035 src/Widgets/SheetView.vala:411
+msgid "Paste"
+msgstr ""
+
+#: src/MainWindow.vala:1036
+msgid "Select All"
+msgstr ""
+
+#: src/MainWindow.vala:1037 src/Widgets/FormatBar.vala:87
+msgid "Bold"
+msgstr ""
+
+#: src/MainWindow.vala:1038 src/Widgets/FormatBar.vala:88
+msgid "Italic"
+msgstr ""
+
+#: src/MainWindow.vala:1039 src/Widgets/FormatBar.vala:89
+msgid "Underline"
+msgstr ""
+
+#: src/MainWindow.vala:1041
+msgid "Find and View"
+msgstr ""
+
+#: src/MainWindow.vala:1043
+msgid "Find and Replace"
+msgstr ""
+
+#: src/MainWindow.vala:1044
+msgid "Go to Cell…"
+msgstr ""
+
+#: src/MainWindow.vala:1045 src/Widgets/StatusBar.vala:39
+#: src/Widgets/StatusBar.vala:41
+msgid "Zoom In"
+msgstr ""
+
+#: src/MainWindow.vala:1046 src/Widgets/StatusBar.vala:27
+#: src/Widgets/StatusBar.vala:29
+msgid "Zoom Out"
+msgstr ""
+
+#: src/MainWindow.vala:1047 src/Widgets/StatusBar.vala:33
+msgid "Reset Zoom"
+msgstr ""
+
+#: src/MainWindow.vala:1048 src/Widgets/FormatBar.vala:124
+msgid "General"
+msgstr ""
+
+#: src/MainWindow.vala:1068
+msgid ""
+"Work with spreadsheets. Cellmere is not affiliated with or endorsed by "
+"Microsoft."
+msgstr ""
+
+#: src/MainWindow.vala:1073
+msgid "translator-credits"
+msgstr ""
+
+#: src/MainWindow.vala:1075
+msgid "Spreadsheet engine"
+msgstr ""
+
+#: src/Widgets/FindBar.vala:10
+msgid "Find"
+msgstr ""
+
+#: src/Widgets/FindBar.vala:11
+msgid "Replace with"
+msgstr ""
+
+#: src/Widgets/FindBar.vala:20
+msgid "Find Next"
+msgstr ""
+
+#: src/Widgets/FindBar.vala:29
+msgid "Replace"
+msgstr ""
+
+#: src/Widgets/FindBar.vala:32
+msgid "Replace All"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:40
+msgid "Insert"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:53 src/Widgets/FormatBar.vala:57
+msgid "Font"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:68 src/Widgets/FormatBar.vala:72
+msgid "Font Size"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:96
+msgid "Text Colour"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:97
+msgid "Fill Colour"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:98
+msgid "No Fill"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:105
+msgid "Align Left"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:105
+msgid "Centre"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:105
+msgid "Align Right"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:116
+msgid "Borders"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:117
+msgid "Merge"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:118
+msgid "Wrap Text"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:119
+msgid "Wrap"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:124
+msgid "Number"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:124
+msgid "Currency"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:124
+msgid "Accounting"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:124
+msgid "Short Date"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:125
+msgid "Long Date"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:125
+msgid "Time"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:125
+msgid "Percentage"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:125
+msgid "Fraction"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:125
+msgid "Scientific"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:126
+msgid "Text"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:126
+msgid "Custom"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:128 src/Widgets/FormatBar.vala:131
+msgid "Number Format"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:142
+msgid "Percent Style"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:143
+msgid "Comma Style"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:144
+msgid "Increase Decimals"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:145
+msgid "Decrease Decimals"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:292
+msgid "Rows Above"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:293
+msgid "Columns Left"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:294 src/Widgets/SheetTabs.vala:27
+#: src/Widgets/SheetTabs.vala:31
+msgid "New Sheet"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:296 src/Widgets/SheetView.vala:417
+msgid "Delete Rows"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:297 src/Widgets/SheetView.vala:418
+msgid "Delete Columns"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:305
+msgid "All Borders"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:305
+msgid "Outside Borders"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:305
+msgid "Top Border"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:305
+msgid "Bottom Border"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:306
+msgid "Left Border"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:306
+msgid "Right Border"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:306
+msgid "No Border"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:315
+msgid "Merge and Centre"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:316
+msgid "Merge Cells"
+msgstr ""
+
+#: src/Widgets/FormatBar.vala:317
+msgid "Unmerge Cells"
+msgstr ""
+
+#: src/Widgets/FormulaBar.vala:19
+msgid "Name Box: type a cell or name to go to it"
+msgstr ""
+
+#: src/Widgets/FormulaBar.vala:20
+msgid "Name Box"
+msgstr ""
+
+#: src/Widgets/FormulaBar.vala:35
+msgid "Cell Contents"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:30 src/Widgets/MacroBar.vala:114
+msgid "Enable Macros"
+msgstr ""
+
+#. A macro that keeps asking must still be stoppable.
+#: src/Widgets/MacroBar.vala:32 src/Widgets/MacroBar.vala:265
+msgid "Stop Macro"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:87
+msgid "A macro is running…"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:88
+msgid ""
+"This workbook contains macros. Enable them only if you trust where the file "
+"came from."
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:109
+msgid "Enable macros in this workbook?"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:110
+msgid ""
+"Macros are programs. Enable them only if you trust where the file came from."
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:161
+msgid "Macros"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:169
+msgid "No macros to run"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:174
+msgid "Run Macro"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:174
+msgid "Run"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:230
+#, c-format
+msgid "In %s, line %d."
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:233
+msgid "Use Undo to reverse any changes it made."
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:234
+msgid "The macro stopped with an error"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:245
+msgid "Macro"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:316
+msgid "Abort"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:317
+msgid "Retry"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:318
+msgid "Ignore"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:319
+msgid "Yes"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:320
+msgid "No"
+msgstr ""
+
+#: src/Widgets/MacroBar.vala:321
+msgid "OK"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:107
+msgid "Rename…"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:108
+msgid "Move Left"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:109
+msgid "Move Right"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:110
+msgid "Hide"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:111
+msgid "Unhide All"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:112
+msgid "Delete…"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:147
+msgid "Name"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:148
+msgid "Rename Sheet"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:148
+msgid "Rename"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:159
+#, c-format
+msgid "Delete the sheet “%s”?"
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:160
+msgid "Everything on it will be removed."
+msgstr ""
+
+#: src/Widgets/SheetTabs.vala:162
+msgid "Delete Sheet"
+msgstr ""
+
+#: src/Widgets/SheetView.vala:108
+msgid "Cell editor"
+msgstr ""
+
+#: src/Widgets/SheetView.vala:412
+msgid "Clear Contents"
+msgstr ""
+
+#: src/Widgets/SheetView.vala:415
+msgid "Insert Rows"
+msgstr ""
+
+#: src/Widgets/SheetView.vala:416
+msgid "Insert Columns"
+msgstr ""
+
+#: src/Widgets/StatusBar.vala:87
+#, c-format
+msgid "Count: %s"
+msgstr ""
+
+#: src/Widgets/StatusBar.vala:89
+#, c-format
+msgid "Average: %s   Count: %s   Sum: %s"
+msgstr ""

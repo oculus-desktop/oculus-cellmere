@@ -27,11 +27,20 @@ meson setup build --prefix=/usr
 ninja -C build
 ```
 
+## Flatpak
+
+```
+flatpak-builder --force-clean build-flatpak com.oculusdesktop.cellmere.yml
+```
+
+Regenerate `cargo-sources.json` with `flatpak-cargo-generator.py` whenever `engine/Cargo.lock` changes.
+
 ## Tests
 
 ```
 cd engine && cargo test --release          # engine bridge
 tools/test-headless.sh                     # meson tests in a headless compositor, never the live desktop
+tools/a11y-check.sh                        # every control has a name, over AT-SPI
 ```
 
 ## Layout

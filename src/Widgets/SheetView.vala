@@ -102,6 +102,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         hexpand = true;
         vexpand = true;
 
+        update_property (Gtk.AccessibleProperty.LABEL, _("Spreadsheet"), -1);
         accent_probe.set_parent (this);
         editor.visible = false;
         editor.add_css_class ("cellmere-editor");
