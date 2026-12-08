@@ -1,0 +1,75 @@
+mod support;
+use gridcraft_engine::{DocState, Session, Trust, model::Workbook};
+use gridcraft_xlsx::{XlsxKind, write_xlsx_as};
+use std::sync::Arc;
+
+const MACROS: &str = r#"Attribute VB_Name = "Macros"
+Option Explicit
+
+Public Sub Fill()
+    Dim i As Long
+    For i = 1 To 10
+        Cells(i, 2).Value = i * i
+    Next i
+    Range("C1").Formula = "=SUM(B1:B10)"
+End Sub
+
+Public Sub Ask()
+    Dim who As String
+    who = InputBox("Who is this for?", "Report", "Team")
+    If MsgBox("Write " & who & "?", vbYesNo + vbQuestion) = vbYes Then Range("E1").Value = who
+End Sub
+
+Public Sub Forever()
+    Dim i As Long
+    Do
+        i = (i + 1) Mod 100
+    Loop
+End Sub
+
+Public Sub Broken()
+    Range("G1").Value = 1
+    Err.Raise 5, , "Something went wrong"
+End Sub
+
+Public Sub Escape()
+    Dim pid As Double
+    pid = Shell("/usr/bin/touch /tmp/cellmere-macro-escape")
+End Sub
+
+Public Sub SaveElsewhere()
+    ActiveWorkbook.SaveAs "/tmp/cellmere-macro-saved.xlsm", 52
+End Sub
+"#;
+
+const BOOK: &str = r#"Attribute VB_Name = "ThisWorkbook"
+Attribute VB_PredeclaredId = True
+Private Sub Workbook_Open()
+    Worksheets(1).Range("D1").Value = "opened"
+End Sub
+"#;
+
+const SHEET: &str = r#"Attribute VB_Name = "Sheet1"
+Attribute VB_PredeclaredId = True
+Private Sub Worksheet_Change(ByVal Target As Range)
+    If Target.Column = 1 Then Range("F1").Value = Target.Address
+End Sub
+"#;
+
+#[test]
+fn write_fixture() {
+    let mut wb = Workbook::new();
+    wb.code_name = Some("ThisWorkbook".into());
+    wb.sheet_mut(0).unwrap().code_name = Some("Sheet1".into());
+    wb.vba_project = Some(
+        support::project(&[("Macros", "Module", MACROS), ("ThisWorkbook", "Document", BOOK), ("Sheet1", "Document", SHEET)]).into(),
+    );
+    let mut s = Session::new();
+    s.add_document(DocState::from_saved(wb, None, "m.xlsm".into(), Trust::FromFile));
+    s.execute("insert.shape", serde_json::json!({"kind": "rectangle", "cell": "H3", "width": 120, "height": 32, "text": "Fill squares"})).unwrap();
+    let doc = s.doc_mut().unwrap();
+    let sheet = Arc::make_mut(&mut doc.wb).sheet_mut(0).unwrap();
+    sheet.shapes[0].on_action = Some("Fill".into());
+    let bytes = write_xlsx_as(&doc.wb, XlsxKind::MacroWorkbook).unwrap();
+    std::fs::write("/var/home/justin/Sources/oculus-desktop/oculus-cellmere/engine/tests/fixtures/macros.xlsm", bytes).unwrap();
+}

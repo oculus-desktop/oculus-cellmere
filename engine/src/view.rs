@@ -306,6 +306,19 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         })
         .collect();
 
+    // Shapes that run a macro, drawn as buttons.
+    let buttons: Vec<Value> = sh
+        .shapes
+        .iter()
+        .filter(|shape| shape.on_action.is_some())
+        .take(256)
+        .map(|shape| {
+            let a = &shape.anchor;
+            json!({"id": shape.id, "r": a.cell.row, "c": a.cell.col, "dx": a.dx, "dy": a.dy, "w": a.width, "h": a.height,
+                   "text": shape.text})
+        })
+        .collect();
+
     Ok(json!({
         "generation": generation,
         "sheet": si,
@@ -315,6 +328,7 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         "cells": cells,
         "merges": merges,
         "charts": charts,
+        "buttons": buttons,
     }))
 }
 

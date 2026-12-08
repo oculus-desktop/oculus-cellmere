@@ -8,12 +8,14 @@ use gridcraft_engine::model::{Visibility, Workbook};
 use gridcraft_engine::{DocState, Session, display, links};
 use serde_json::{Value, json};
 
+use crate::macros::Macros;
 use crate::save;
 use crate::view::ViewCache;
 
 pub struct Workbench {
     pub session: Session,
     pub(crate) cache: ViewCache,
+    macros: Macros,
     /// Counts changes to the workbook's content. Moving the selection does not change it.
     generation: u64,
     seen: Weak<Workbook>,
@@ -42,7 +44,7 @@ impl Default for Workbench {
 
 impl Workbench {
     pub fn new() -> Self {
-        Workbench { session: fresh_session(), cache: ViewCache::default(), generation: 0, seen: Weak::new() }
+        Workbench { session: fresh_session(), cache: ViewCache::default(), macros: Macros::default(), generation: 0, seen: Weak::new() }
     }
 
     pub fn doc(&self) -> Result<&DocState, String> {
@@ -52,6 +54,8 @@ impl Workbench {
     fn replace(&mut self, session: Session) {
         self.session = session;
         self.cache = ViewCache::default();
+        // Consent belongs to the workbook that was open.
+        self.macros = Macros::default();
         self.seen = Weak::new();
     }
 
@@ -90,7 +94,22 @@ impl Workbench {
         if blocked(command) {
             return Err(format!("`{command}` is not available in Cellmere"));
         }
+        // A running macro owns the workbook: only its own controls and read-only queries go on.
+        if self.macros.running() && !command.starts_with("cm.macros.") && command != "cm.stats" {
+            return Err("A macro is running. Stop it first.".to_owned());
+        }
+        let text = |name: &str| params.get(name).and_then(Value::as_str).unwrap_or_default();
         match command {
+            "cm.macros.list" => self.macros.list(&self.session),
+            "cm.macros.enable" => self.macros.enable(&mut self.session),
+            "cm.macros.run" => self.macros.run(&mut self.session, text("entry")),
+            "cm.macros.press" => {
+                let id = params.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or("id is required")?;
+                self.macros.press(&mut self.session, id)
+            }
+            "cm.macros.tick" => self.macros.tick(&mut self.session),
+            "cm.macros.answer" => self.macros.answer(&params),
+            "cm.macros.stop" => self.macros.stop(&mut self.session),
             "cm.commit" => self.commit(&params),
             "cm.stats" => self.stats(),
             "cm.snapshot" => self.snapshot(&params),
@@ -133,7 +152,11 @@ impl Workbench {
         } else {
             self.session.execute("cell.set", json!({"sheet": sheet, "cell": at.a1(), "input": input}))
         };
-        result.map_err(|e| e.to_string())
+        let result = result.map_err(|e| e.to_string())?;
+        if !fill {
+            self.macros.cell_changed(&mut self.session, sheet, at);
+        }
+        Ok(result)
     }
 
     /// Sum, average and so on of the selection (separate from `state`: large selections cost).
@@ -197,6 +220,7 @@ impl Workbench {
     /// Everything the window chrome needs, or `{"open": false}`.
     pub fn state(&mut self) -> Value {
         let generation = self.generation();
+        let (enabled, running) = (self.macros.enabled(), self.macros.running());
         let Ok(doc) = self.doc() else { return json!({"open": false}) };
         let wb = &doc.wb;
         let active = wb.active_sheet();
@@ -220,6 +244,8 @@ impl Workbench {
             "title": doc.title,
             "readOnly": doc.read_only_source.is_some(),
             "macros": wb.vba_project.is_some(),
+            "macrosEnabled": enabled,
+            "macroRunning": running,
             "undo": doc.undo.last().map(|_| true),
             "redo": doc.redo.last().map(|_| true),
             "sheet": active,
