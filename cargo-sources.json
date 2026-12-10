@@ -8,14 +8,14 @@
     {
         "type": "git",
         "url": "https://github.com/oculus-desktop/gridcraft",
-        "commit": "c110af8eb31650420eaf630b14e7a974aecc9da4",
-        "dest": "flatpak-cargo/git/gridcraft-c110af8"
+        "commit": "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270",
+        "dest": "flatpak-cargo/git/gridcraft-ad1ea8a"
     },
     {
         "type": "git",
         "url": "https://github.com/oculus-desktop/tiny-vba",
-        "commit": "dbfdad617785427bbe416893444ae41ea7b1964f",
-        "dest": "flatpak-cargo/git/tiny-vba-dbfdad6"
+        "commit": "b82fc02cd78a99e454a370c2a4f4fe4e1747811e",
+        "dest": "flatpak-cargo/git/tiny-vba-b82fc02"
     },
     {
         "type": "archive",
@@ -1010,7 +1010,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/calc\" \"cargo/vendor/gridcraft-calc\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/calc\" \"cargo/vendor/gridcraft-calc\""
         ]
     },
     {
@@ -1028,7 +1028,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/chart\" \"cargo/vendor/gridcraft-chart\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/chart\" \"cargo/vendor/gridcraft-chart\""
         ]
     },
     {
@@ -1046,7 +1046,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/core\" \"cargo/vendor/gridcraft-core\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/core\" \"cargo/vendor/gridcraft-core\""
         ]
     },
     {
@@ -1064,7 +1064,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/engine\" \"cargo/vendor/gridcraft-engine\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/engine\" \"cargo/vendor/gridcraft-engine\""
         ]
     },
     {
@@ -1082,7 +1082,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/formula\" \"cargo/vendor/gridcraft-formula\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/formula\" \"cargo/vendor/gridcraft-formula\""
         ]
     },
     {
@@ -1100,7 +1100,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/functions\" \"cargo/vendor/gridcraft-functions\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/functions\" \"cargo/vendor/gridcraft-functions\""
         ]
     },
     {
@@ -1118,7 +1118,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/math\" \"cargo/vendor/gridcraft-math\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/math\" \"cargo/vendor/gridcraft-math\""
         ]
     },
     {
@@ -1136,7 +1136,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/model\" \"cargo/vendor/gridcraft-model\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/model\" \"cargo/vendor/gridcraft-model\""
         ]
     },
     {
@@ -1154,7 +1154,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/numfmt\" \"cargo/vendor/gridcraft-numfmt\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/numfmt\" \"cargo/vendor/gridcraft-numfmt\""
         ]
     },
     {
@@ -1172,7 +1172,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/pdf\" \"cargo/vendor/gridcraft-pdf\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/pdf\" \"cargo/vendor/gridcraft-pdf\""
         ]
     },
     {
@@ -1190,7 +1190,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/vba\" \"cargo/vendor/gridcraft-vba\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/vba\" \"cargo/vendor/gridcraft-vba\""
         ]
     },
     {
@@ -1208,7 +1208,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-c110af8/crates/xlsx\" \"cargo/vendor/gridcraft-xlsx\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/gridcraft-ad1ea8a/crates/xlsx\" \"cargo/vendor/gridcraft-xlsx\""
         ]
     },
     {
@@ -2284,7 +2284,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-compiler\" \"cargo/vendor/vba-compiler\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-compiler\" \"cargo/vendor/vba-compiler\""
         ]
     },
     {
@@ -2302,7 +2302,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-debug\" \"cargo/vendor/vba-debug\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-debug\" \"cargo/vendor/vba-debug\""
         ]
     },
     {
@@ -2320,7 +2320,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-diagnostics\" \"cargo/vendor/vba-diagnostics\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-diagnostics\" \"cargo/vendor/vba-diagnostics\""
         ]
     },
     {
@@ -2338,7 +2338,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-foreign\" \"cargo/vendor/vba-foreign\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-foreign\" \"cargo/vendor/vba-foreign\""
         ]
     },
     {
@@ -2356,7 +2356,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-ide\" \"cargo/vendor/vba-ide\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-ide\" \"cargo/vendor/vba-ide\""
         ]
     },
     {
@@ -2374,7 +2374,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-ir\" \"cargo/vendor/vba-ir\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-ir\" \"cargo/vendor/vba-ir\""
         ]
     },
     {
@@ -2392,7 +2392,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-project\" \"cargo/vendor/vba-project\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-project\" \"cargo/vendor/vba-project\""
         ]
     },
     {
@@ -2410,7 +2410,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-runtime\" \"cargo/vendor/vba-runtime\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-runtime\" \"cargo/vendor/vba-runtime\""
         ]
     },
     {
@@ -2428,7 +2428,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-semantics\" \"cargo/vendor/vba-semantics\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-semantics\" \"cargo/vendor/vba-semantics\""
         ]
     },
     {
@@ -2446,7 +2446,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-syntax\" \"cargo/vendor/vba-syntax\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-syntax\" \"cargo/vendor/vba-syntax\""
         ]
     },
     {
@@ -2464,7 +2464,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-values\" \"cargo/vendor/vba-values\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-values\" \"cargo/vendor/vba-values\""
         ]
     },
     {
@@ -2482,7 +2482,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-dbfdad6/crates/vba-vm\" \"cargo/vendor/vba-vm\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/tiny-vba-b82fc02/crates/vba-vm\" \"cargo/vendor/vba-vm\""
         ]
     },
     {
@@ -2811,7 +2811,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"8fa4db64a9bb943520259ea95331a303ba788f21\"\n\n[source.\"https://github.com/oculus-desktop/gridcraft\"]\ngit = \"https://github.com/oculus-desktop/gridcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"c110af8eb31650420eaf630b14e7a974aecc9da4\"\n\n[source.\"https://github.com/oculus-desktop/tiny-vba\"]\ngit = \"https://github.com/oculus-desktop/tiny-vba\"\nreplace-with = \"vendored-sources\"\nrev = \"dbfdad617785427bbe416893444ae41ea7b1964f\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"8fa4db64a9bb943520259ea95331a303ba788f21\"\n\n[source.\"https://github.com/oculus-desktop/gridcraft\"]\ngit = \"https://github.com/oculus-desktop/gridcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270\"\n\n[source.\"https://github.com/oculus-desktop/tiny-vba\"]\ngit = \"https://github.com/oculus-desktop/tiny-vba\"\nreplace-with = \"vendored-sources\"\nrev = \"b82fc02cd78a99e454a370c2a4f4fe4e1747811e\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

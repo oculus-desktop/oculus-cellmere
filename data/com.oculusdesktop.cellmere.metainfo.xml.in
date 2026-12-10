@@ -69,9 +69,9 @@
   </supports>
 
   <releases>
-    <release version="0.1.0" date="2026-12-07">
+    <release version="0.1.0" date="2026-12-09">
       <description>
-        <p>First version.</p>
+        <p>First version: edit and save Excel workbooks, CSV and TSV, see charts and conditional formatting, run many macros once you allow them, export to PDF and print.</p>
       </description>
     </release>
   </releases>

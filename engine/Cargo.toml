@@ -13,9 +13,9 @@ crate-type = ["cdylib", "rlib"]
 # GridCraft (MIT OR Apache-2.0), from our copy of the branch that adds VBA through tiny-vba
 # (see THIRD-PARTY.md). Pinned to an exact commit: bump deliberately and re-run `cargo test`.
 [dependencies]
-gridcraft-engine = { git = "https://github.com/oculus-desktop/gridcraft", rev = "c110af8eb31650420eaf630b14e7a974aecc9da4" }
-gridcraft-chart = { git = "https://github.com/oculus-desktop/gridcraft", rev = "c110af8eb31650420eaf630b14e7a974aecc9da4" }
-gridcraft-vba = { git = "https://github.com/oculus-desktop/gridcraft", rev = "c110af8eb31650420eaf630b14e7a974aecc9da4" }
+gridcraft-engine = { git = "https://github.com/oculus-desktop/gridcraft", rev = "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270" }
+gridcraft-chart = { git = "https://github.com/oculus-desktop/gridcraft", rev = "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270" }
+gridcraft-vba = { git = "https://github.com/oculus-desktop/gridcraft", rev = "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270" }
 serde_json = "1"
 
 [profile.release]
@@ -27,13 +27,13 @@ panic = "unwind"
 
 # GridCraft names tiny-vba by a tag on its author's repository; build our pinned copy instead.
 [patch."https://github.com/matt123p/tiny-vba.git"]
-vba-compiler = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-diagnostics = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-syntax = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-vm = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-ir = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-foreign = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-ide = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-project = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-values = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-runtime = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
+vba-compiler = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-diagnostics = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-syntax = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-vm = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-ir = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-foreign = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-ide = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-project = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-values = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-runtime = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
