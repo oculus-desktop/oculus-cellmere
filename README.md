@@ -33,7 +33,7 @@ ninja -C build
 ## Flatpak
 
 ```
-flatpak-builder --force-clean build-flatpak com.oculusdesktop.cellmere.yml
+flatpak-builder --install-deps-from=oculus --force-clean build-flatpak com.oculusdesktop.cellmere.yml
 ```
 
 Regenerate `cargo-sources.json` with `flatpak-cargo-generator.py` whenever `engine/Cargo.lock` changes.

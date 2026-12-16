@@ -2,6 +2,9 @@ app-id: com.oculusdesktop.cellmere
 runtime: com.oculusdesktop.Platform
 runtime-version: '27.0'
 sdk: com.oculusdesktop.Sdk
+# cargo and rustc; the Oculus SDK has no Rust of its own
+sdk-extensions:
+  - org.fedoraproject.Sdk.Extension.rust-stable
 command: com.oculusdesktop.cellmere
 
 finish-args:
@@ -13,6 +16,7 @@ finish-args:
   # file chooser and document portals, links and printing go through portals too.
 
 build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
   env:
     CARGO_HOME: /run/build/cellmere/cargo
     CARGO_NET_OFFLINE: 'true'
