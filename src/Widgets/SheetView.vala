@@ -853,6 +853,36 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
     }
 
+    /**
+     * Double-clicking a header edge fits that column (or row) to its contents, as Excel does; GridCraft does the
+     * measuring (home.autofitColumnWidth / home.autofitRowHeight). When the edge belongs to a column (row) that is
+     * part of a selection of whole columns (rows), every selected one is fitted.
+     */
+    private void autofit_edge (int col, int row) {
+        if (col >= 0) {
+            var first = col;
+            var last = col;
+            foreach (var range in state.ranges) {
+                if (range.r0 == 0 && range.r1 >= rows.count - 1 && col >= range.c0 && col <= range.c1) {
+                    first = range.c0;
+                    last = range.c1;
+                }
+            }
+            run.begin ("home.autofitColumnWidth", "{\"cols\":\"%s:%s\"}".printf (
+                Refs.column_name (first), Refs.column_name (last)));
+        } else {
+            var first = row;
+            var last = row;
+            foreach (var range in state.ranges) {
+                if (range.c0 == 0 && range.c1 >= columns.count - 1 && row >= range.r0 && row <= range.r1) {
+                    first = range.r0;
+                    last = range.r1;
+                }
+            }
+            run.begin ("home.autofitRowHeight", "{\"rows\":\"%d:%d\"}".printf (first + 1, last + 1));
+        }
+    }
+
     private void on_pressed (Gtk.GestureClick gesture, int presses, double x, double y) {
         if (!state.is_open || state.macro_running) {
             return;
@@ -870,6 +900,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         resize_col = column_edge (x, y);
         resize_row = row_edge (x, y);
         if (resize_col >= 0 || resize_row >= 0) {
+            if (presses == 2) {
+                autofit_edge (resize_col, resize_row);
+                resize_col = resize_row = -1;
+                return;
+            }
             resize_size = resize_col >= 0 ? columns.size (resize_col) : rows.size (resize_row);
             return;
         }
