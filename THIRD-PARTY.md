@@ -5,9 +5,9 @@
 Spreadsheet engine used through `engine/`. **MIT OR Apache-2.0**. Licence texts are in `third-party/gridcraft/`.
 
 We build from [oculus-desktop/gridcraft](https://github.com/oculus-desktop/gridcraft), branch `oculus`, pinned in
-`engine/Cargo.toml` at `f286fa187834802d67e41e5209a37fa6050a0bea`. It is
-[matt123p/gridcraft](https://github.com/matt123p/gridcraft) `feat/tiny-vba-integration` (`c323f42b`), which adds Excel
-VBA through tiny-vba, plus our fixes.
+`engine/Cargo.toml` at `ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270`. It is based on the GridCraft v0.20.0 release
+(`684d86b7`) and adds Excel VBA through tiny-vba
+([matt123p/gridcraft](https://github.com/matt123p/gridcraft) `feat/tiny-vba-integration`), plus our fixes.
 
 The ArtCraft and GridCraft names and logos are not used by Cellmere.
 

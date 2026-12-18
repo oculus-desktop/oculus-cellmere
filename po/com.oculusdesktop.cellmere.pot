@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.oculusdesktop.cellmere\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 22:08-0500\n"
+"POT-Creation-Date: 2026-12-17 22:31-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/Application.vala:15 src/MainWindow.vala:569
+#: src/Application.vala:15 src/MainWindow.vala:582
 msgid "Untitled Spreadsheet"
 msgstr ""
 
@@ -41,7 +41,7 @@ msgstr ""
 msgid "Tab-Separated Values (.tsv)"
 msgstr ""
 
-#: src/MainWindow.vala:48 src/MainWindow.vala:178 src/MainWindow.vala:1194
+#: src/MainWindow.vala:48 src/MainWindow.vala:178 src/MainWindow.vala:1207
 #: data/com.oculusdesktop.cellmere.desktop.in:5
 #: data/com.oculusdesktop.cellmere.metainfo.xml.in:9
 msgid "Cellmere"
@@ -57,7 +57,7 @@ msgid ""
 "workbooks, CSV and TSV."
 msgstr ""
 
-#: src/MainWindow.vala:72 src/MainWindow.vala:183 src/MainWindow.vala:1148
+#: src/MainWindow.vala:72 src/MainWindow.vala:183 src/MainWindow.vala:1161
 #: data/com.oculusdesktop.cellmere.desktop.in:22
 msgid "New Spreadsheet"
 msgstr ""
@@ -66,7 +66,7 @@ msgstr ""
 msgid "Start with an empty sheet"
 msgstr ""
 
-#: src/MainWindow.vala:74 src/MainWindow.vala:207 src/MainWindow.vala:1149
+#: src/MainWindow.vala:74 src/MainWindow.vala:213 src/MainWindow.vala:1162
 msgid "New from Template…"
 msgstr ""
 
@@ -87,11 +87,11 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
-#: src/MainWindow.vala:163 src/MainWindow.vala:1160
+#: src/MainWindow.vala:163 src/MainWindow.vala:1173
 msgid "Undo"
 msgstr ""
 
-#: src/MainWindow.vala:164 src/MainWindow.vala:1161
+#: src/MainWindow.vala:164 src/MainWindow.vala:1174
 msgid "Redo"
 msgstr ""
 
@@ -99,15 +99,15 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: src/MainWindow.vala:173 src/MainWindow.vala:176 src/MainWindow.vala:1171
+#: src/MainWindow.vala:173 src/MainWindow.vala:176 src/MainWindow.vala:1184
 msgid "Find…"
 msgstr ""
 
-#: src/MainWindow.vala:184 src/MainWindow.vala:1150
+#: src/MainWindow.vala:184 src/MainWindow.vala:1163
 msgid "Open…"
 msgstr ""
 
-#: src/MainWindow.vala:185 src/MainWindow.vala:861 src/MainWindow.vala:1151
+#: src/MainWindow.vala:185 src/MainWindow.vala:874 src/MainWindow.vala:1164
 #: src/Widgets/MacroBar.vala:329
 msgid "Save"
 msgstr ""
@@ -125,205 +125,221 @@ msgid "Full Screen"
 msgstr ""
 
 #: src/MainWindow.vala:201
+msgid "WordArt…"
+msgstr ""
+
+#: src/MainWindow.vala:205
 msgid "Sort A to Z"
 msgstr ""
 
-#: src/MainWindow.vala:202
+#: src/MainWindow.vala:206
 msgid "Sort Z to A"
 msgstr ""
 
-#: src/MainWindow.vala:203
+#: src/MainWindow.vala:207
 msgid "Custom Sort…"
 msgstr ""
 
-#: src/MainWindow.vala:208 src/MainWindow.vala:1083 src/MainWindow.vala:1152
-msgid "Save As…"
+#: src/MainWindow.vala:208
+msgid "Remove Duplicates…"
 msgstr ""
 
 #: src/MainWindow.vala:209
+msgid "Subtotal…"
+msgstr ""
+
+#: src/MainWindow.vala:214 src/MainWindow.vala:1096 src/MainWindow.vala:1165
+msgid "Save As…"
+msgstr ""
+
+#: src/MainWindow.vala:215
 msgid "Export to PDF…"
 msgstr ""
 
-#: src/MainWindow.vala:210 src/MainWindow.vala:1153
+#: src/MainWindow.vala:216 src/MainWindow.vala:1166
 msgid "Print…"
 msgstr ""
 
-#: src/MainWindow.vala:211 src/MainWindow.vala:1169
+#: src/MainWindow.vala:217 src/MainWindow.vala:1182
 msgid "Run Macro…"
 msgstr ""
 
-#: src/MainWindow.vala:213
+#: src/MainWindow.vala:219
 msgid "Open Recent"
 msgstr ""
 
-#: src/MainWindow.vala:217 src/MainWindow.vala:1142 src/MainWindow.vala:1178
+#: src/MainWindow.vala:223 src/MainWindow.vala:1155 src/MainWindow.vala:1191
 msgid "Preferences"
 msgstr ""
 
-#: src/MainWindow.vala:218 src/MainWindow.vala:1179 src/MainWindow.vala:1187
+#: src/MainWindow.vala:224 src/MainWindow.vala:1192 src/MainWindow.vala:1200
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/MainWindow.vala:219
+#: src/MainWindow.vala:225
 msgid "About Cellmere"
 msgstr ""
 
-#: src/MainWindow.vala:381
+#: src/MainWindow.vala:331
+msgid "Select the table’s cells first, with at least two columns."
+msgstr ""
+
+#: src/MainWindow.vala:394
 msgid "Unsaved changes"
 msgstr ""
 
-#: src/MainWindow.vala:392
+#: src/MainWindow.vala:405
 msgid "There are unsaved changes in a spreadsheet"
 msgstr ""
 
-#: src/MainWindow.vala:409 src/MainWindow.vala:1082 src/Widgets/FindBar.vala:23
+#: src/MainWindow.vala:422 src/MainWindow.vala:1095 src/Widgets/FindBar.vala:23
 #: src/Widgets/FindBar.vala:24 src/Widgets/MacroBar.vala:240
 #: src/Widgets/MacroBar.vala:351 subprojects/oculus-craft/src/Dialogs.vala:122
 msgid "Close"
 msgstr ""
 
-#: src/MainWindow.vala:433
+#: src/MainWindow.vala:446
 msgid "Cellmere opens only web and email links."
 msgstr ""
 
-#: src/MainWindow.vala:436
+#: src/MainWindow.vala:449
 msgid "Open this link?"
 msgstr ""
 
-#: src/MainWindow.vala:437 src/MainWindow.vala:702 src/MainWindow.vala:859
-#: src/MainWindow.vala:942 src/Widgets/MacroBar.vala:118
+#: src/MainWindow.vala:450 src/MainWindow.vala:715 src/MainWindow.vala:872
+#: src/MainWindow.vala:955 src/Widgets/MacroBar.vala:118
 #: src/Widgets/MacroBar.vala:374 src/Widgets/SheetTabs.vala:164
 #: subprojects/oculus-craft/src/Dialogs.vala:117
 msgid "Cancel"
 msgstr ""
 
-#: src/MainWindow.vala:438 src/Widgets/SheetView.vala:428
+#: src/MainWindow.vala:451 src/Widgets/SheetView.vala:428
 msgid "Open Link"
 msgstr ""
 
-#: src/MainWindow.vala:447
+#: src/MainWindow.vala:460
 msgid "Couldn’t open the link"
 msgstr ""
 
 #. A typed value broke the cell's validation rule.
-#: src/MainWindow.vala:454
+#: src/MainWindow.vala:467
 msgid "That value is not allowed here"
 msgstr ""
 
-#: src/MainWindow.vala:455
+#: src/MainWindow.vala:468
 msgid "Keep Editing"
 msgstr ""
 
-#: src/MainWindow.vala:457
+#: src/MainWindow.vala:470
 msgid "Enter Anyway"
 msgstr ""
 
-#: src/MainWindow.vala:497
+#: src/MainWindow.vala:510
 msgid "New from Template"
 msgstr ""
 
-#: src/MainWindow.vala:498 subprojects/oculus-craft/src/TemplateChooser.vala:78
+#: src/MainWindow.vala:511 subprojects/oculus-craft/src/TemplateChooser.vala:78
 msgid "Create"
 msgstr ""
 
 #. Each preview is a real, read-only SheetView on a session of its own, so it looks as the sheet will.
-#: src/MainWindow.vala:502
+#: src/MainWindow.vala:515
 msgid "Blank Spreadsheet"
 msgstr ""
 
-#: src/MainWindow.vala:502
+#: src/MainWindow.vala:515
 msgid "An empty sheet"
 msgstr ""
 
-#: src/MainWindow.vala:503
+#: src/MainWindow.vala:516
 msgid "Household Budget"
 msgstr ""
 
-#: src/MainWindow.vala:503
+#: src/MainWindow.vala:516
 msgid "Income, expenses and savings by month"
 msgstr ""
 
-#: src/MainWindow.vala:505
+#: src/MainWindow.vala:518
 msgid "Quarterly Sales Dashboard"
 msgstr ""
 
-#: src/MainWindow.vala:505
+#: src/MainWindow.vala:518
 msgid "Sales by region and quarter, with charts"
 msgstr ""
 
-#: src/MainWindow.vala:507
+#: src/MainWindow.vala:520
 msgid "Gradebook"
 msgstr ""
 
-#: src/MainWindow.vala:507
+#: src/MainWindow.vala:520
 msgid "Scores, averages and letter grades for a class"
 msgstr ""
 
-#: src/MainWindow.vala:565
+#: src/MainWindow.vala:578
 msgid "Couldn’t create a new spreadsheet"
 msgstr ""
 
-#: src/MainWindow.vala:576 src/MainWindow.vala:1147
+#: src/MainWindow.vala:589 src/MainWindow.vala:1160
 msgid "Spreadsheets"
 msgstr ""
 
-#: src/MainWindow.vala:580
+#: src/MainWindow.vala:593
 msgid "All Files"
 msgstr ""
 
-#: src/MainWindow.vala:586
+#: src/MainWindow.vala:599
 msgid "Open a Spreadsheet"
 msgstr ""
 
-#: src/MainWindow.vala:620
+#: src/MainWindow.vala:633
 #, c-format
 msgid "Save changes to “%s” before opening another spreadsheet?"
 msgstr ""
 
-#: src/MainWindow.vala:620 src/MainWindow.vala:774
+#: src/MainWindow.vala:633 src/MainWindow.vala:787
 msgid "Discard"
 msgstr ""
 
-#: src/MainWindow.vala:633
+#: src/MainWindow.vala:646
 msgid ""
 "Cellmere can’t read files straight from an online account. Open it from "
 "Files, or choose it with Open…"
 msgstr ""
 
-#: src/MainWindow.vala:686
+#: src/MainWindow.vala:699
 msgid ""
 "Only the values were imported from this OpenDocument file: no formulas or "
 "formatting. Saving will not change the original."
 msgstr ""
 
-#: src/MainWindow.vala:688
+#: src/MainWindow.vala:701
 msgid ""
 "This older Excel file was only partly imported. Saving will not change the "
 "original."
 msgstr ""
 
-#: src/MainWindow.vala:697
+#: src/MainWindow.vala:710
 msgid "Password"
 msgstr ""
 
-#: src/MainWindow.vala:698
+#: src/MainWindow.vala:711
 #, c-format
 msgid "Enter the password for “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:703
+#: src/MainWindow.vala:716
 msgid "Open"
 msgstr ""
 
-#: src/MainWindow.vala:727
+#: src/MainWindow.vala:740
 msgid "No Recent Spreadsheets"
 msgstr ""
 
-#: src/MainWindow.vala:772
+#: src/MainWindow.vala:785
 msgid "Recover Unsaved Spreadsheets?"
 msgstr ""
 
-#: src/MainWindow.vala:773
+#: src/MainWindow.vala:786
 #, c-format
 msgid ""
 "Cellmere closed before these spreadsheets were saved:\n"
@@ -331,221 +347,221 @@ msgid ""
 "%s"
 msgstr ""
 
-#: src/MainWindow.vala:775
+#: src/MainWindow.vala:788
 msgid "Ask Later"
 msgstr ""
 
-#: src/MainWindow.vala:776
+#: src/MainWindow.vala:789
 msgid "Recover"
 msgstr ""
 
-#: src/MainWindow.vala:858
+#: src/MainWindow.vala:871
 msgid "If you don’t save, your changes will be permanently lost."
 msgstr ""
 
-#: src/MainWindow.vala:872
+#: src/MainWindow.vala:885
 #, c-format
 msgid "Save changes to “%s” before closing?"
 msgstr ""
 
-#: src/MainWindow.vala:872
+#: src/MainWindow.vala:885
 msgid "Close Without Saving"
 msgstr ""
 
-#: src/MainWindow.vala:922
+#: src/MainWindow.vala:935
 msgid "Save As"
 msgstr ""
 
-#: src/MainWindow.vala:932
+#: src/MainWindow.vala:945
 msgid "Save only the current sheet as text?"
 msgstr ""
 
-#: src/MainWindow.vala:933
+#: src/MainWindow.vala:946
 msgid ""
 "Formatting, formulas, charts and other sheets are not kept. Save a copy "
 "as .xlsx to keep everything."
 msgstr ""
 
-#: src/MainWindow.vala:935
+#: src/MainWindow.vala:948
 msgid "Save without the macros?"
 msgstr ""
 
-#: src/MainWindow.vala:936
+#: src/MainWindow.vala:949
 msgid "Only a .xlsm file can hold this workbook’s macros."
 msgstr ""
 
-#: src/MainWindow.vala:943
+#: src/MainWindow.vala:956
 msgid "Save Anyway"
 msgstr ""
 
-#: src/MainWindow.vala:984
+#: src/MainWindow.vala:997
 #, c-format
 msgid "Couldn’t print “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:993
+#: src/MainWindow.vala:1006
 msgid "Export as PDF"
 msgstr ""
 
-#: src/MainWindow.vala:1004
+#: src/MainWindow.vala:1017
 #, c-format
 msgid "Couldn’t export “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1008
+#: src/MainWindow.vala:1021
 #, c-format
 msgid "Exported “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1010
+#: src/MainWindow.vala:1023
 msgid "Show in Files"
 msgstr ""
 
-#: src/MainWindow.vala:1021
+#: src/MainWindow.vala:1034
 #, c-format
 msgid "Couldn’t show “%s” in Files"
 msgstr ""
 
-#: src/MainWindow.vala:1027
+#: src/MainWindow.vala:1040
 msgid "Untitled"
 msgstr ""
 
-#: src/MainWindow.vala:1043
+#: src/MainWindow.vala:1056
 msgid "PDF Document (.pdf)"
 msgstr ""
 
-#: src/MainWindow.vala:1059
+#: src/MainWindow.vala:1072
 #, c-format
 msgid "Saving as “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1074
+#: src/MainWindow.vala:1087
 #, c-format
 msgid "Couldn’t save “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1075
+#: src/MainWindow.vala:1088
 msgid ""
 "Your changes are still in the spreadsheet. Try saving under another name or "
 "in another folder."
 msgstr ""
 
-#: src/MainWindow.vala:1096 src/MainWindow.vala:1112
+#: src/MainWindow.vala:1109 src/MainWindow.vala:1125
 #, c-format
 msgid "Couldn’t open “%s”"
 msgstr ""
 
-#: src/MainWindow.vala:1097
+#: src/MainWindow.vala:1110
 msgid ""
 "Dropping this file didn’t give Cellmere permission to read it. Use Open "
 "instead."
 msgstr ""
 
-#: src/MainWindow.vala:1113
+#: src/MainWindow.vala:1126
 msgid "The file may be damaged, or in a format Cellmere can’t read."
 msgstr ""
 
-#: src/MainWindow.vala:1140
+#: src/MainWindow.vala:1153
 msgid "Saving"
 msgstr ""
 
-#: src/MainWindow.vala:1141
+#: src/MainWindow.vala:1154
 msgid "Default file format:"
 msgstr ""
 
-#: src/MainWindow.vala:1154
+#: src/MainWindow.vala:1167
 msgid "Quit"
 msgstr ""
 
-#: src/MainWindow.vala:1155
+#: src/MainWindow.vala:1168
 msgid "Editing"
 msgstr ""
 
-#: src/MainWindow.vala:1156
+#: src/MainWindow.vala:1169
 msgid "Edit Cell"
 msgstr ""
 
-#: src/MainWindow.vala:1157
+#: src/MainWindow.vala:1170
 msgid "Fill Selection with Entry"
 msgstr ""
 
-#: src/MainWindow.vala:1158
+#: src/MainWindow.vala:1171
 msgid "Fill Down"
 msgstr ""
 
-#: src/MainWindow.vala:1159
+#: src/MainWindow.vala:1172
 msgid "Fill Right"
 msgstr ""
 
-#: src/MainWindow.vala:1162 src/Widgets/SheetView.vala:416
+#: src/MainWindow.vala:1175 src/Widgets/SheetView.vala:416
 msgid "Cut"
 msgstr ""
 
-#: src/MainWindow.vala:1163 src/Widgets/SheetView.vala:417
+#: src/MainWindow.vala:1176 src/Widgets/SheetView.vala:417
 msgid "Copy"
 msgstr ""
 
-#: src/MainWindow.vala:1164 src/Widgets/SheetView.vala:418
+#: src/MainWindow.vala:1177 src/Widgets/SheetView.vala:418
 msgid "Paste"
 msgstr ""
 
-#: src/MainWindow.vala:1165
+#: src/MainWindow.vala:1178
 msgid "Select All"
 msgstr ""
 
-#: src/MainWindow.vala:1166 src/Widgets/FormatBar.vala:87
+#: src/MainWindow.vala:1179 src/Widgets/FormatBar.vala:87
 msgid "Bold"
 msgstr ""
 
-#: src/MainWindow.vala:1167 src/Widgets/FormatBar.vala:88
+#: src/MainWindow.vala:1180 src/Widgets/FormatBar.vala:88
 msgid "Italic"
 msgstr ""
 
-#: src/MainWindow.vala:1168 src/Widgets/FormatBar.vala:89
+#: src/MainWindow.vala:1181 src/Widgets/FormatBar.vala:89
 msgid "Underline"
 msgstr ""
 
-#: src/MainWindow.vala:1170
+#: src/MainWindow.vala:1183
 msgid "Find and View"
 msgstr ""
 
-#: src/MainWindow.vala:1172
+#: src/MainWindow.vala:1185
 msgid "Find and Replace"
 msgstr ""
 
-#: src/MainWindow.vala:1173
+#: src/MainWindow.vala:1186
 msgid "Go to Cell…"
 msgstr ""
 
-#: src/MainWindow.vala:1174 src/Widgets/StatusBar.vala:39
+#: src/MainWindow.vala:1187 src/Widgets/StatusBar.vala:39
 #: src/Widgets/StatusBar.vala:41
 msgid "Zoom In"
 msgstr ""
 
-#: src/MainWindow.vala:1175 src/Widgets/StatusBar.vala:27
+#: src/MainWindow.vala:1188 src/Widgets/StatusBar.vala:27
 #: src/Widgets/StatusBar.vala:29
 msgid "Zoom Out"
 msgstr ""
 
-#: src/MainWindow.vala:1176 src/Widgets/StatusBar.vala:33
+#: src/MainWindow.vala:1189 src/Widgets/StatusBar.vala:33
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/MainWindow.vala:1177 src/Widgets/FormatBar.vala:124
+#: src/MainWindow.vala:1190 src/Widgets/FormatBar.vala:124
 msgid "General"
 msgstr ""
 
-#: src/MainWindow.vala:1197
+#: src/MainWindow.vala:1210
 msgid ""
 "Work with spreadsheets. Cellmere is not affiliated with or endorsed by "
 "Microsoft."
 msgstr ""
 
-#: src/MainWindow.vala:1202
+#: src/MainWindow.vala:1215
 msgid "translator-credits"
 msgstr ""
 
-#: src/MainWindow.vala:1204
+#: src/MainWindow.vala:1217
 msgid "Spreadsheet engine"
 msgstr ""
 
@@ -569,7 +585,7 @@ msgstr ""
 msgid "Replace All"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:40
+#: src/Widgets/FormatBar.vala:40 subprojects/oculus-craft/src/WordArt.vala:167
 msgid "Insert"
 msgstr ""
 
@@ -657,7 +673,7 @@ msgstr ""
 msgid "Scientific"
 msgstr ""
 
-#: src/Widgets/FormatBar.vala:126
+#: src/Widgets/FormatBar.vala:126 subprojects/oculus-craft/src/WordArt.vala:151
 msgid "Text"
 msgstr ""
 
@@ -951,6 +967,177 @@ msgstr ""
 msgid "Average: %s   Count: %s   Sum: %s"
 msgstr ""
 
+#: src/Widgets/SortDialog.vala:55 src/Widgets/SortDialog.vala:60
+#: src/Widgets/DataDialogs.vala:15
+#, c-format
+msgid "Column %s"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:58
+msgid "(none)"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:63
+msgid "My list has headers"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:66
+msgid "Match case"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:71 src/Widgets/SortDialog.vala:86
+msgid "Sort"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:74
+msgid "A to Z"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:74
+msgid "Z to A"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:78
+msgid "Sort by:"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:78
+msgid "Then by:"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:79
+msgid "Sort by column"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:79
+msgid "Then by column"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:80
+msgid "Sort order"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:80
+msgid "Then by order"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:82 src/Widgets/DataDialogs.vala:44
+#: src/Widgets/DataDialogs.vala:95
+msgid "Options"
+msgstr ""
+
+#: src/Widgets/SortDialog.vala:86
+msgid "Custom Sort"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:33 src/Widgets/DataDialogs.vala:88
+msgid "My data has headers"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:37
+msgid "Columns to compare"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:47
+msgid "Remove Duplicates"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:47
+msgid "Remove"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:87
+msgid "Sum"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:87
+msgid "Count"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:87
+msgid "Average"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:87
+msgid "Max"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:87
+msgid "Min"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:87
+msgid "Product"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:91 src/Widgets/DataDialogs.vala:109
+msgid "Subtotal"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:92
+msgid "At each change in:"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:93
+msgid "Use function:"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:94
+msgid "Add subtotal to:"
+msgstr ""
+
+#: src/Widgets/DataDialogs.vala:109
+msgid "Add Subtotals"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:12
+msgid "Classic"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:13
+msgid "Midnight"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:14
+msgid "Sunrise"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:15
+msgid "Lagoon"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:16
+msgid "Ember"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:17
+msgid "Mint Outline"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:18
+msgid "Ink Stamp"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:19
+msgid "Orchid"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:20
+msgid "Graphite"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:21
+msgid "Lime Pop"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:24
+msgid "Insert WordArt"
+msgstr ""
+
+#: src/Widgets/WordArtDialog.vala:24
+msgid "Your text here"
+msgstr ""
+
 #: data/com.oculusdesktop.cellmere.desktop.in:7
 #: data/com.oculusdesktop.cellmere.metainfo.xml.in:10
 msgid "Work with spreadsheets"
@@ -1056,4 +1243,36 @@ msgstr ""
 #. A picture of the document, not a control: screen readers skip it.
 #: subprojects/oculus-craft/src/TemplateChooser.vala:52
 msgid "Preview"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:108
+msgid "WordArt text"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:118
+msgid "WordArt styles"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:120
+msgid "Abc"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:152
+msgid "Text:"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:153
+msgid "Style"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:157
+msgid "None"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:162
+msgid "Text transform"
+msgstr ""
+
+#: subprojects/oculus-craft/src/WordArt.vala:164
+msgid "Transform:"
 msgstr ""

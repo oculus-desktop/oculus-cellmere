@@ -209,6 +209,28 @@ namespace Cellmere.Engine {
         public string text = "";
     }
 
+    /** Decorative text (WordArt), drawn from the shape's text properties. */
+    public class WordArt : Object {
+        public uint32 id;
+        public int row;
+        public int col;
+        public double dx;
+        public double dy;
+        public double width;
+        public double height;
+        public string text = "";
+        public double size = 36;
+        public bool bold;
+        public bool italic;
+        public string? font;
+        public string? fill;
+        public string? outline;
+        public double outline_width;
+        public string? shadow;
+        public string align = "center";
+        public double rotation;
+    }
+
     public class Sparkline : Object {
         public int row;
         public int col;
@@ -224,6 +246,7 @@ namespace Cellmere.Engine {
         public Range[] merges = {};
         public Chart[] charts = {};
         public Button[] buttons = {};
+        public WordArt[] word_art = {};
         public Sparkline[] sparklines = {};
 
         public static int64 key (int row, int col) {
@@ -296,6 +319,34 @@ namespace Cellmere.Engine {
                 };
             });
             buttons = pressable;
+            WordArt[] decorative = {};
+            if (o.has_member ("wordArt")) {
+                o.get_array_member ("wordArt").foreach_element ((a, i, element) => {
+                    var c = element.get_object ();
+                    var edge = c.has_member ("outline") && !c.get_null_member ("outline") ? c.get_object_member ("outline") : null;
+                    decorative += new WordArt () {
+                        id = (uint32) c.get_int_member ("id"),
+                        row = (int) c.get_int_member ("r"),
+                        col = (int) c.get_int_member ("c"),
+                        dx = c.get_double_member ("dx"),
+                        dy = c.get_double_member ("dy"),
+                        width = c.get_double_member ("w"),
+                        height = c.get_double_member ("h"),
+                        text = opt_string (c, "text") ?? "",
+                        size = c.get_double_member ("size"),
+                        bold = c.get_boolean_member ("bold"),
+                        italic = c.get_boolean_member ("italic"),
+                        font = opt_string (c, "font"),
+                        fill = opt_string (c, "fill"),
+                        outline = edge != null ? opt_string (edge, "color") : null,
+                        outline_width = edge != null ? edge.get_double_member ("width") : 0,
+                        shadow = opt_string (c, "shadow"),
+                        align = opt_string (c, "align") ?? "center",
+                        rotation = c.get_double_member ("rotation")
+                    };
+                });
+            }
+            word_art = decorative;
             Sparkline[] sparks = {};
             o.get_array_member ("sparklines").foreach_element ((a, i, element) => {
                 var c = element.get_object ();

@@ -7,7 +7,11 @@ src/Widgets/MacroBar.vala
 src/Widgets/SheetTabs.vala
 src/Widgets/SheetView.vala
 src/Widgets/StatusBar.vala
+src/Widgets/SortDialog.vala
+src/Widgets/DataDialogs.vala
+src/Widgets/WordArtDialog.vala
 data/com.oculusdesktop.cellmere.desktop.in
 data/com.oculusdesktop.cellmere.metainfo.xml.in
 subprojects/oculus-craft/src/Dialogs.vala
 subprojects/oculus-craft/src/TemplateChooser.vala
+subprojects/oculus-craft/src/WordArt.vala

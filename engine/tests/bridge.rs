@@ -228,3 +228,31 @@ fn new_workbook_from_each_sample_and_unknown_sample() {
     // A failed new leaves the previous workbook in place.
     assert!(b.run("cm.stats", serde_json::json!({})).is_ok());
 }
+
+#[test]
+fn word_art_reaches_the_viewport_with_its_text_properties() {
+    let mut b = bench();
+    b.run("insert.wordArt", json!({"text": "Hello", "style": "Sunrise"})).unwrap();
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 10, 10]]})).unwrap();
+    let art = &v["wordArt"][0];
+    assert_eq!(art["text"], "Hello");
+    assert_eq!(art["bold"], true);
+    assert_eq!(art["fill"], "#f2a33a");
+    assert_eq!(art["outline"]["color"], "#b5451b");
+    assert!(art["w"].as_f64().unwrap() > 50.0);
+}
+
+#[test]
+fn the_data_dialogs_parameters_are_accepted() {
+    let mut b = bench();
+    for (i, (k, v)) in [("a", 1), ("a", 2), ("b", 3), ("b", 3)].iter().enumerate() {
+        set(&mut b, &format!("A{}", i + 2), k);
+        set(&mut b, &format!("B{}", i + 2), &v.to_string());
+    }
+    set(&mut b, "A1", "Key");
+    set(&mut b, "B1", "Value");
+    b.run("data.removeDuplicates", json!({"header": true, "columns": ["A", "B"]})).unwrap();
+    b.run("selection.set", json!({"range": "A1:B4", "active": "A1"})).unwrap();
+    b.run("data.subtotal", json!({"range": "A1:B4", "groupBy": "A", "function": "sum", "columns": ["B"], "header": true})).unwrap();
+    b.run("data.sort", json!({"range": "A1:B4", "header": true, "matchCase": false, "keys": [{"column": "A", "order": "desc"}]})).ok();
+}

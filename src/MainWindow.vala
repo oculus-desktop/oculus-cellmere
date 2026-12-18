@@ -35,7 +35,7 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
     private string? lossy_confirmed_path = null;
     private uint inhibit_cookie = 0;
 
-    private const string[] OPENABLE = { "xlsx", "xlsm", "xltx", "xltm", "xls", "ods", "csv", "tsv", "txt" };
+    private const string[] OPENABLE = { "xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "xlsb", "ods", "csv", "tsv", "tab", "txt", "slk", "html", "htm" };
     private const string[] WRITABLE = { "xlsx", "xlsm", "csv", "tsv" };
     private const string[] SAVE_FORMATS = { "xlsx", "xlsm", "csv", "tsv" };
 
@@ -197,10 +197,16 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         view.append (_("Full Screen"), "win.full-screen");
         menu.append_section (null, view);
 
+        var insert = new Menu ();
+        insert.append (_("WordArt…"), "win.insert-word-art");
+        menu.append_section (null, insert);
+
         var data = new Menu ();
         data.append (_("Sort A to Z"), "win.sort-ascending");
         data.append (_("Sort Z to A"), "win.sort-descending");
         data.append (_("Custom Sort…"), "win.sort");
+        data.append (_("Remove Duplicates…"), "win.remove-duplicates");
+        data.append (_("Subtotal…"), "win.subtotal");
         menu.append_section (null, data);
 
         var file = new Menu ();
@@ -318,6 +324,13 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         add_command ("delete-rows", "home.deleteRows");
         add_command ("delete-columns", "home.deleteColumns");
         add_command ("insert-sheet", "home.insertSheet");
+        need_workbook (add ("insert-word-art", () => WordArtPicker.show (sheet_view, this)));
+        need_workbook (add ("remove-duplicates", () => DataDialogs.remove_duplicates (sheet_view, this)));
+        need_workbook (add ("subtotal", () => {
+            if (!DataDialogs.subtotal (sheet_view, this)) {
+                toast (_("Select the table’s cells first, with at least two columns."));
+            }
+        }));
         add_command ("sort", "data.sort", "{}");
         add_command ("sort-ascending", "data.sortAscending");
         add_command ("sort-descending", "data.sortDescending");

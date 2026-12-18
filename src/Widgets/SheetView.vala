@@ -1108,6 +1108,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             draw_sparklines (snapshot);
             draw_charts (snapshot);
             draw_buttons (snapshot);
+            draw_word_art (snapshot);
         }
         if (!preview) {
             draw_selection (snapshot);
@@ -1388,6 +1389,56 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             snapshot.pop ();
             var edge = rgba (null, "#9a9a9a");
             snapshot.append_border (rounded, { 1, 1, 1, 1 }, { edge, edge, edge, edge });
+        }
+    }
+
+    // Decorative text: shadow, outline and fill as layouts, as the engine's text properties say.
+    private void draw_word_art (Gtk.Snapshot snapshot) {
+        foreach (var art in view.word_art) {
+            var z = zoom_factor;
+            var r = Graphene.Rect ().init ((float) (column_x (art.col) + art.dx * z), (float) (row_y (art.row) + art.dy * z),
+                                           (float) (art.width * z), (float) (art.height * z));
+            var layout = create_pango_layout (art.text);
+            var font = new Pango.FontDescription ();
+            if (art.font != null) {
+                font.set_family (art.font);
+            }
+            font.set_weight (art.bold ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
+            font.set_style (art.italic ? Pango.Style.ITALIC : Pango.Style.NORMAL);
+            // Points to device pixels: the sheet is 96 dpi.
+            font.set_absolute_size (art.size * 96.0 / 72.0 * z * Pango.SCALE);
+            layout.set_font_description (font);
+            layout.set_width ((int) (r.size.width * Pango.SCALE));
+            layout.set_alignment (art.align == "left" ? Pango.Alignment.LEFT : art.align == "right" ? Pango.Alignment.RIGHT : Pango.Alignment.CENTER);
+            int w, h;
+            layout.get_pixel_size (out w, out h);
+
+            snapshot.save ();
+            snapshot.translate (Graphene.Point ().init (r.origin.x + r.size.width / 2, r.origin.y + r.size.height / 2));
+            snapshot.rotate ((float) art.rotation);
+            snapshot.translate (Graphene.Point ().init (-r.size.width / 2, (r.size.height - h) / 2));
+            if (art.shadow != null) {
+                var shade = rgba (null, art.shadow);
+                shade.alpha = 0.8f;
+                snapshot.save ();
+                snapshot.translate (Graphene.Point ().init ((float) (2 * z), (float) (2 * z)));
+                snapshot.append_layout (layout, shade);
+                snapshot.restore ();
+            }
+            if (art.outline != null) {
+                // The outline is the text stamped around its edge in the outline colour, under the fill.
+                var edge = rgba (null, art.outline);
+                var reach = (float) (art.outline_width * 96.0 / 72.0 * z / 2);
+                for (int i = 0; i < 16; i++) {
+                    var angle = i * Math.PI / 8;
+                    snapshot.save ();
+                    snapshot.translate (Graphene.Point ().init ((float) Math.cos (angle) * reach, (float) Math.sin (angle) * reach));
+                    snapshot.append_layout (layout, edge);
+                    snapshot.restore ();
+                }
+            }
+            snapshot.append_layout (layout, rgba (null, art.fill ?? "#000000"));
+            snapshot.restore ();
         }
     }
 

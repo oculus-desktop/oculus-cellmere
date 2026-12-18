@@ -339,6 +339,29 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         })
         .collect();
 
+    // WordArt: decorative text, drawn by the front end from the shape's text properties.
+    let word_art: Vec<Value> = sh
+        .shapes
+        .iter()
+        .filter(|shape| shape.kind == gridcraft_engine::model::ShapeKind::WordArt)
+        .take(256)
+        .map(|shape| {
+            let a = &shape.anchor;
+            let f = &shape.format;
+            let align = match f.align {
+                Some(gridcraft_engine::model::ShapeTextAlign::Left) => "left",
+                Some(gridcraft_engine::model::ShapeTextAlign::Right) => "right",
+                _ => "center",
+            };
+            json!({"id": shape.id, "r": a.cell.row, "c": a.cell.col, "dx": a.dx, "dy": a.dy, "w": a.width, "h": a.height,
+                   "text": shape.text, "size": f.font_size.unwrap_or(36.0), "bold": f.bold, "italic": f.italic, "font": f.font,
+                   "fill": f.text_color.and_then(|c| color(c, &wb)),
+                   "outline": f.text_outline.and_then(|(c, w)| color(c, &wb).map(|c| json!({"color": c, "width": w}))),
+                   "shadow": f.text_shadow.and_then(|c| color(c, &wb)),
+                   "align": align, "rotation": shape.rotation})
+        })
+        .collect();
+
     Ok(json!({
         "generation": generation,
         "sheet": si,
@@ -349,6 +372,7 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         "merges": merges,
         "charts": charts,
         "buttons": buttons,
+        "wordArt": word_art,
         "sparklines": sparks,
     }))
 }
