@@ -11,92 +11,37 @@ pub mod save;
 pub mod session;
 pub mod view;
 
-use std::ffi::{CStr, CString, c_char};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ffi::c_char;
 
-use oculus_craft_ffi::ffi::{c_string, into_raw, json_arg, panic_message, text};
+use oculus_craft_ffi::ffi::{self, Slot, json_arg, text};
 use serde_json::Value;
 use session::Workbench;
 
-pub const CM_OK: i32 = 0;
+pub const CM_OK: i32 = ffi::OK;
 /// Bad argument (null pointer, not UTF-8, not JSON).
-pub const CM_EINVAL: i32 = 1;
+pub const CM_EINVAL: i32 = ffi::EINVAL;
 /// The engine reported an error; see `cm_session_error`.
-pub const CM_EENGINE: i32 = 2;
+pub const CM_EENGINE: i32 = ffi::EENGINE;
 /// The engine panicked; the session is still usable but the operation did not happen.
-pub const CM_EPANIC: i32 = 3;
+pub const CM_EPANIC: i32 = ffi::EPANIC;
 
 pub struct CmSession {
     bench: Workbench,
-    error: Option<CString>,
-    /// JSON result of the last successful call that has one.
-    result: Option<CString>,
+    slot: Slot,
 }
+
+oculus_craft_ffi::handle_exports!(CmSession, free: cm_session_free, error: cm_session_error, result: cm_session_result, string_free: cm_string_free);
 
 /// Runs `f` on the session, turning an error or panic into a status code.
 fn guard(s: &mut CmSession, f: impl FnOnce(&mut Workbench) -> Result<Option<Value>, String>) -> i32 {
-    s.error = None;
-    s.result = None;
-    match catch_unwind(AssertUnwindSafe(|| f(&mut s.bench))) {
-        Ok(Ok(value)) => {
-            s.result = value.and_then(|v| c_string(v.to_string()));
-            CM_OK
-        }
-        Ok(Err(e)) => {
-            s.error = c_string(e);
-            CM_EENGINE
-        }
-        Err(p) => {
-            s.error = c_string(panic_message(&p));
-            CM_EPANIC
-        }
-    }
+    let CmSession { bench, slot } = s;
+    slot.guard(|| f(bench))
 }
 
 /// A new session with no workbook, or NULL on failure.
 #[unsafe(no_mangle)]
 pub extern "C" fn cm_session_new() -> *mut CmSession {
-    catch_unwind(|| Box::into_raw(Box::new(CmSession { bench: Workbench::new(), error: None, result: None }))).unwrap_or(std::ptr::null_mut())
-}
-
-/// # Safety
-/// `session` must come from `cm_session_new` and not be used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn cm_session_free(session: *mut CmSession) {
-    if !session.is_null() {
-        // SAFETY: from Box::into_raw, freed once. A panic while dropping must not unwind into C.
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(session) })));
-    }
-}
-
-/// The last error message, or NULL. Owned by the session; valid until the next call on it.
-///
-/// # Safety
-/// `session` must be valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn cm_session_error(session: *const CmSession) -> *const c_char {
-    // SAFETY: valid or null per the contract.
-    unsafe { session.as_ref() }.and_then(|s| s.error.as_deref()).map_or(std::ptr::null(), CStr::as_ptr)
-}
-
-/// The JSON result of the last call, or NULL. Owned by the session; valid until the next call.
-///
-/// # Safety
-/// `session` must be valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn cm_session_result(session: *const CmSession) -> *const c_char {
-    // SAFETY: valid or null per the contract.
-    unsafe { session.as_ref() }.and_then(|s| s.result.as_deref()).map_or(std::ptr::null(), CStr::as_ptr)
-}
-
-/// # Safety
-/// `s` must be NULL or a string returned by this library.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn cm_string_free(s: *mut c_char) {
-    if !s.is_null() {
-        // SAFETY: from CString::into_raw.
-        drop(unsafe { CString::from_raw(s) });
-    }
+    std::panic::catch_unwind(|| Box::into_raw(Box::new(CmSession { bench: Workbench::new(), slot: Slot::default() }))).unwrap_or(std::ptr::null_mut())
 }
 
 /// Opens a workbook, replacing the current one only on success. `options_json` may carry
@@ -112,7 +57,7 @@ pub unsafe extern "C" fn cm_session_open(session: *mut CmSession, path: *const c
     let options = match unsafe { json_arg(options_json) } {
         Ok(v) => v,
         Err(e) => {
-            s.error = c_string(e);
+            s.slot.fail(e);
             return CM_EINVAL;
         }
     };
@@ -145,7 +90,7 @@ pub unsafe extern "C" fn cm_session_run(session: *mut CmSession, command: *const
     let params = match unsafe { json_arg(params_json) } {
         Ok(v) => v,
         Err(e) => {
-            s.error = c_string(e);
+            s.slot.fail(e);
             return CM_EINVAL;
         }
     };
@@ -155,18 +100,8 @@ pub unsafe extern "C" fn cm_session_run(session: *mut CmSession, command: *const
 /// Returns the string a query produced, or NULL after recording why.
 fn query(session: *mut CmSession, f: impl FnOnce(&mut Workbench) -> Result<Value, String>) -> *mut c_char {
     // SAFETY: callers pass a valid or null pointer.
-    let Some(s) = (unsafe { session.as_mut() }) else { return std::ptr::null_mut() };
-    match catch_unwind(AssertUnwindSafe(|| f(&mut s.bench))) {
-        Ok(Ok(v)) => into_raw(v.to_string()),
-        Ok(Err(e)) => {
-            s.error = c_string(e);
-            std::ptr::null_mut()
-        }
-        Err(p) => {
-            s.error = c_string(panic_message(&p));
-            std::ptr::null_mut()
-        }
-    }
+    let Some(CmSession { bench, slot }) = (unsafe { session.as_mut() }) else { return std::ptr::null_mut() };
+    slot.query(|| f(bench))
 }
 
 /// Document state as JSON (see `session::Workbench::state`). Free with `cm_string_free`.

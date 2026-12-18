@@ -9,13 +9,9 @@
 use std::path::Path;
 
 use gridcraft_engine::Session;
-use oculus_craft_ffi::portal::{self, unsupported, write_into};
+use oculus_craft_ffi::portal::{Route, save_route, write_into};
 use gridcraft_engine::io::{self, FileKind};
 use serde_json::{Value, json};
-
-fn is_online_account(path: &str) -> bool {
-    portal::is_online_account(Path::new(path))
-}
 
 fn is_text(kind: Option<FileKind>) -> bool {
     matches!(kind, Some(FileKind::Csv | FileKind::Tsv))
@@ -23,14 +19,10 @@ fn is_text(kind: Option<FileKind>) -> bool {
 
 /// Saves the workbook as `path`; the format follows the extension.
 pub fn save(session: &mut Session, path: &str) -> Result<Value, String> {
-    let result = if is_online_account(path) {
-        save_in_place(session, path)?
-    } else {
-        match session.execute("file.saveAs", json!({"path": path})).map_err(|e| e.to_string()) {
-            Err(e) if unsupported(&e) => save_in_place(session, path)?,
-            other => other?,
-        }
-    };
+    let result = save_route(Path::new(path), |route| match route {
+        Route::InPlace => save_in_place(session, path),
+        Route::Normal => session.execute("file.saveAs", json!({"path": path})).map_err(|e| e.to_string()),
+    })?;
     // The engine keeps a CSV or TSV save "unsaved" because it drops formatting. The UI has asked
     // about that already, so here the file is the workbook's own.
     if is_text(FileKind::from_path(path)) {
@@ -65,14 +57,13 @@ pub fn save_in_place(session: &mut Session, path: &str) -> Result<Value, String>
 
 /// Writes a PDF of the active sheet; the workbook and its file are left alone.
 pub fn export_pdf(session: &mut Session, path: &str) -> Result<Value, String> {
-    if !is_online_account(path) {
-        match session.execute("file.exportPdf", json!({"path": path})).map_err(|e| e.to_string()) {
-            Err(e) if unsupported(&e) => {}
-            other => return other,
+    save_route(Path::new(path), |route| match route {
+        Route::Normal => session.execute("file.exportPdf", json!({"path": path})).map_err(|e| e.to_string()),
+        Route::InPlace => {
+            let made = session.execute("file.exportPdf", json!({})).map_err(|e| e.to_string())?;
+            let bytes = made.get("base64").and_then(Value::as_str).and_then(io::base64_decode).ok_or("the PDF could not be produced")?;
+            write_into(Path::new(path), &bytes).map_err(|e| format!("{path}: {e}"))?;
+            Ok(json!({"path": path, "bytes": bytes.len()}))
         }
-    }
-    let made = session.execute("file.exportPdf", json!({})).map_err(|e| e.to_string())?;
-    let bytes = made.get("base64").and_then(Value::as_str).and_then(io::base64_decode).ok_or("the PDF could not be produced")?;
-    write_into(Path::new(path), &bytes).map_err(|e| format!("{path}: {e}"))?;
-    Ok(json!({"path": path, "bytes": bytes.len()}))
+    })
 }
