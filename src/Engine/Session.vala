@@ -6,7 +6,7 @@
 // Async facade over the Rust engine (vapi/cellmere-engine.vapi), as in Quill: one worker thread
 // creates, uses and frees the engine session; everything else queues jobs for it and gets results
 // back on the main loop, so a long recalculation never freezes the window.
-public class Cellmere.Engine.Session : Object {
+public class Cellmere.Engine.Session : OculusCraft.EngineSession {
     public class Result : Object {
         public bool ok { get; set; }
         public string? error { get; set; }
@@ -25,24 +25,12 @@ public class Cellmere.Engine.Session : Object {
         public CellmereEngine.Session engine = new CellmereEngine.Session ();
     }
 
-    private OculusCraft.Worker worker = new OculusCraft.Worker ("cellmere-engine", () => new Handle ());
+    public Session () {
+        base ("cellmere-engine", () => new Handle ());
+    }
 
     private void submit (owned JobFunc func) {
         worker.submit ((handle) => func (((Handle) handle).engine));
-    }
-
-    public static Json.Node? parse (string? text) {
-        if (text == null) {
-            return null;
-        }
-        try {
-            var parser = new Json.Parser ();
-            parser.load_from_data (text);
-            return parser.steal_root ();
-        } catch (Error e) {
-            warning ("Engine reply: %s", e.message);
-            return null;
-        }
     }
 
     // Copies a string the engine allocated and gives the original back to it.

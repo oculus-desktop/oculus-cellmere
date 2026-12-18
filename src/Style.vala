@@ -4,22 +4,9 @@
  */
 
 namespace Cellmere.Style {
-    /** Loads the app's few CSS rules. Call once the display exists. */
+    /** Loads the app's CSS (the shared rules come from liboculuscraft). Call once the display exists. */
     public void load () {
-        var provider = new Gtk.CssProvider ();
-        provider.load_from_string ("""
-            /* The text colour is a small round swatch, as in Quill. */
-            colorbutton.cellmere-swatch button {
-                min-width: 0;
-                padding: 4px 6px;
-            }
-
-            colorbutton.cellmere-swatch colorswatch {
-                min-width: 18px;
-                min-height: 18px;
-                border-radius: 50%;
-            }
-
+        OculusCraft.Style.load ("cellmere", """
             /* The in-cell editor is part of the sheet, which is white in both styles. */
             text.cellmere-editor {
                 background-color: white;
@@ -48,11 +35,5 @@ namespace Cellmere.Style {
                 padding: 3px 12px;
             }
         """);
-
-        Gtk.StyleContext.add_provider_for_display (
-            Gdk.Display.get_default (),
-            provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        );
     }
 }
