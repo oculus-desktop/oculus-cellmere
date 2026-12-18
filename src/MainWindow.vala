@@ -140,6 +140,8 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
 
         sheet_view.state_changed.connect (on_state_changed);
         sheet_view.failed.connect ((message) => toast (message));
+        sheet_view.word_art_activated.connect ((id) => WordArtPicker.edit (sheet_view, this, id));
+        sheet_view.chart_activated.connect ((id) => DataDialogs.select_chart_data (sheet_view, this, id));
         sheet_view.requested.connect (on_request);
         sheet_view.invalid.connect (on_invalid);
 
@@ -199,6 +201,8 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
 
         var insert = new Menu ();
         insert.append (_("WordArt…"), "win.insert-word-art");
+        insert.append (_("Format WordArt…"), "win.format-word-art");
+        insert.append (_("Delete WordArt"), "win.delete-word-art");
         menu.append_section (null, insert);
 
         var data = new Menu ();
@@ -207,6 +211,8 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         data.append (_("Custom Sort…"), "win.sort");
         data.append (_("Remove Duplicates…"), "win.remove-duplicates");
         data.append (_("Subtotal…"), "win.subtotal");
+        data.append (_("Advanced Filter…"), "win.advanced-filter");
+        data.append (_("Select Chart Data…"), "win.select-chart-data");
         menu.append_section (null, data);
 
         var file = new Menu ();
@@ -325,6 +331,30 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         add_command ("delete-columns", "home.deleteColumns");
         add_command ("insert-sheet", "home.insertSheet");
         need_workbook (add ("insert-word-art", () => WordArtPicker.show (sheet_view, this)));
+        need_workbook (add ("format-word-art", () => {
+            var id = sheet_view.selected_word_art ();
+            if (id == 0) {
+                toast (_("Click a WordArt to select it first."));
+            } else {
+                WordArtPicker.edit (sheet_view, this, id);
+            }
+        }));
+        need_workbook (add ("select-chart-data", () => {
+            var id = sheet_view.selected_chart ();
+            if (id == 0) {
+                toast (_("Click a chart to select it first."));
+            } else {
+                DataDialogs.select_chart_data (sheet_view, this, id);
+            }
+        }));
+        need_workbook (add ("advanced-filter", () => DataDialogs.advanced_filter (sheet_view, this)));
+        need_workbook (add ("delete-word-art", () => {
+            if (sheet_view.selected_word_art () == 0) {
+                toast (_("Click a WordArt to select it first."));
+            } else {
+                sheet_view.delete_selected_object ();
+            }
+        }));
         need_workbook (add ("remove-duplicates", () => DataDialogs.remove_duplicates (sheet_view, this)));
         need_workbook (add ("subtotal", () => {
             if (!DataDialogs.subtotal (sheet_view, this)) {

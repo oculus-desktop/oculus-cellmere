@@ -187,7 +187,8 @@ namespace Cellmere.Engine {
         public bool link;
     }
 
-    public class Chart : Object {
+    /** An object placed on the sheet: anchored to a cell, with an offset and a size in points. */
+    public class Placed : Object {
         public uint32 id;
         public int row;
         public int col;
@@ -195,6 +196,10 @@ namespace Cellmere.Engine {
         public double dy;
         public double width;
         public double height;
+        public double rotation;
+    }
+
+    public class Chart : Placed {
     }
 
     /** A shape that runs a macro when clicked. */
@@ -210,14 +215,7 @@ namespace Cellmere.Engine {
     }
 
     /** Decorative text (WordArt), drawn from the shape's text properties. */
-    public class WordArt : Object {
-        public uint32 id;
-        public int row;
-        public int col;
-        public double dx;
-        public double dy;
-        public double width;
-        public double height;
+    public class WordArt : Placed {
         public string text = "";
         public double size = 36;
         public bool bold;
@@ -228,7 +226,6 @@ namespace Cellmere.Engine {
         public double outline_width;
         public string? shadow;
         public string align = "center";
-        public double rotation;
     }
 
     public class Sparkline : Object {

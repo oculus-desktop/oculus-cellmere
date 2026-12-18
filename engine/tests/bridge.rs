@@ -256,3 +256,24 @@ fn the_data_dialogs_parameters_are_accepted() {
     b.run("data.subtotal", json!({"range": "A1:B4", "groupBy": "A", "function": "sum", "columns": ["B"], "header": true})).unwrap();
     b.run("data.sort", json!({"range": "A1:B4", "header": true, "matchCase": false, "keys": [{"column": "A", "order": "desc"}]})).ok();
 }
+
+#[test]
+fn advanced_filter_and_chart_data_parameters_are_accepted() {
+    let mut b = bench();
+    for (i, (k, v)) in [("a", 1), ("b", 5), ("a", 9)].iter().enumerate() {
+        set(&mut b, &format!("A{}", i + 2), k);
+        set(&mut b, &format!("B{}", i + 2), &v.to_string());
+    }
+    set(&mut b, "A1", "Key");
+    set(&mut b, "B1", "Value");
+    set(&mut b, "D1", "Key");
+    set(&mut b, "D2", "a");
+    b.run("data.advancedFilter", json!({"range": "A1:B4", "criteria": "D1:D2", "unique": false})).unwrap();
+    b.run("selection.set", json!({"range": "A1:B4", "active": "A1"})).unwrap();
+    b.run("insert.chart", json!({"type": "column", "range": "A1:B4"})).unwrap();
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 10, 10]]})).unwrap();
+    let id = v["charts"][0]["id"].as_u64().unwrap();
+    b.run("object.move", json!({"kind": "chart", "id": id, "at": "F2", "dx": 3.0, "dy": 4.0, "width": 300.0, "height": 200.0})).unwrap();
+    b.run("chart.selectData", json!({"chart": id, "range": "Sheet1!A1:B3", "byRows": false})).unwrap();
+    b.run("object.delete", json!({"kind": "chart", "id": id})).unwrap();
+}

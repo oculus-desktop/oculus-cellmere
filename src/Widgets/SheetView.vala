@@ -30,6 +30,12 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     /** A sheet button was clicked. */
     public signal void macro_pressed (uint32 id);
 
+    /** A WordArt was double-clicked: its id. */
+    public signal void word_art_activated (uint32 id);
+
+    /** A chart was double-clicked: its id. */
+    public signal void chart_activated (uint32 id);
+
     private Axis rows = new Axis (1048576, 20);
     private Axis columns = new Axis (16384, 64);
     private Engine.Viewport? view = null;
@@ -66,6 +72,16 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
     private Gtk.IMContext input = new Gtk.IMMulticontext ();
     private bool dragging = false;
+
+    // The selected WordArt, and the drag in progress on it: 0 move, 1-8 resize handle (clockwise from top-left), 9 rotate.
+    private uint32 art_selected = 0;
+    private string art_kind = "shape";
+    private int art_grab = -1;
+    private double art_start_x;
+    private double art_start_y;
+    private Graphene.Rect art_start_rect;
+    private double art_start_rotation;
+    private bool drag_shift = false;
     private int resize_col = -1;
     private int resize_row = -1;
     private double resize_size = 0;
@@ -156,6 +172,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         drag.drag_update.connect ((x, y) => {
             double sx, sy;
             drag.get_start_point (out sx, out sy);
+            drag_shift = Gdk.ModifierType.SHIFT_MASK in drag.get_current_event_state ();
             on_drag (sx + x, sy + y);
         });
         drag.drag_end.connect (on_drag_end);
@@ -163,9 +180,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
         var motion = new Gtk.EventControllerMotion ();
         motion.motion.connect ((x, y) => {
-            var name = button_at (x, y) != null ? "pointer"
+            var name = word_art_cursor (x, y) ?? (button_at (x, y) != null ? "pointer"
                        : column_edge (x, y) >= 0 ? "col-resize" : row_edge (x, y) >= 0 ? "row-resize"
-                       : on_fill_handle (x, y) ? "crosshair" : null;
+                       : on_fill_handle (x, y) ? "crosshair" : null);
             set_cursor_from_name (name);
         });
         add_controller (motion);
@@ -817,7 +834,21 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 return true;
             case Gdk.Key.F2: begin_edit (); return true;
             case Gdk.Key.BackSpace: begin_edit (""); return true;
-            case Gdk.Key.Delete: run.begin ("edit.clearContents"); return true;
+            case Gdk.Key.Delete:
+                if (art_selected != 0) {
+                    run.begin ("object.delete", "{\"kind\":\"%s\",\"id\":%u}".printf (art_kind, art_selected));
+                    art_selected = 0;
+                } else {
+                    run.begin ("edit.clearContents");
+                }
+                return true;
+            case Gdk.Key.Escape:
+                if (art_selected != 0) {
+                    art_selected = 0;
+                    queue_draw ();
+                    return true;
+                }
+                return false;
             default: return false;
         }
     }
@@ -831,6 +862,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             macro_pressed (button.id);
             return;
         }
+        if (!editing && press_word_art (x, y, presses)) {
+            return;
+        }
+        art_selected = 0;
+        queue_draw ();
         resize_col = column_edge (x, y);
         resize_row = row_edge (x, y);
         if (resize_col >= 0 || resize_row >= 0) {
@@ -944,7 +980,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private void on_drag (double x, double y) {
-        if (filling) {
+        if (art_grab >= 0) {
+            drag_word_art (x, y);
+        } else if (filling) {
             fill_row = row_at (double.max (y - 2, header_height ()));
             fill_col = column_at (double.max (x - 2, header_width ()));
             scroll_to_cell (fill_row, fill_col);
@@ -974,7 +1012,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private void on_drag_end () {
-        if (filling) {
+        if (art_grab >= 0) {
+            finish_word_art ();
+        } else if (filling) {
             filling = false;
             var source = state.ranges[0];
             var target = fill_target ();
@@ -1109,6 +1149,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             draw_charts (snapshot);
             draw_buttons (snapshot);
             draw_word_art (snapshot);
+            if (!preview) {
+                draw_word_art_handles (snapshot);
+            }
         }
         if (!preview) {
             draw_selection (snapshot);
@@ -1392,12 +1435,290 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
     }
 
+
+    // --- WordArt objects --------------------------------------------------------------------
+
+    private const double HANDLE = 8;
+    private const double ROTATE_REACH = 26;
+
+    /** The WordArt or chart of that kind ("shape" or "chart") with this id. */
+    private Engine.Placed? placed_by (string kind, uint32 id) {
+        if (view == null) {
+            return null;
+        }
+        if (kind == "chart") {
+            foreach (var chart in view.charts) {
+                if (chart.id == id) {
+                    return chart;
+                }
+            }
+        } else {
+            foreach (var art in view.word_art) {
+                if (art.id == id) {
+                    return art;
+                }
+            }
+        }
+        return null;
+    }
+
+    private Engine.Placed? art_by_id (uint32 id) {
+        return placed_by (art_kind, id);
+    }
+
+    private Graphene.Rect art_rect (Engine.Placed art) {
+        var z = zoom_factor;
+        return Graphene.Rect ().init ((float) (column_x (art.col) + art.dx * z), (float) (row_y (art.row) + art.dy * z),
+                                      (float) (art.width * z), (float) (art.height * z));
+    }
+
+    /** A point in the WordArt's own, unrotated frame: its centre is the origin. */
+    private void art_local (Engine.Placed art, double x, double y, out double lx, out double ly) {
+        var r = art_rect (art);
+        var cx = r.origin.x + r.size.width / 2.0;
+        var cy = r.origin.y + r.size.height / 2.0;
+        var a = -art.rotation * Math.PI / 180;
+        lx = (x - cx) * Math.cos (a) - (y - cy) * Math.sin (a);
+        ly = (x - cx) * Math.sin (a) + (y - cy) * Math.cos (a);
+    }
+
+    /** The handle at a local point: 1-8 resize (clockwise from top-left), 9 rotate, 0 inside, -1 outside. */
+    private int art_part (Engine.Placed art, double lx, double ly, bool selected) {
+        var r = art_rect (art);
+        var hw = r.size.width / 2.0;
+        var hh = r.size.height / 2.0;
+        if (selected) {
+            double[] hx = { -hw, 0, hw, hw, hw, 0, -hw, -hw };
+            double[] hy = { -hh, -hh, -hh, 0, hh, hh, hh, 0 };
+            for (int i = 0; i < 8; i++) {
+                if ((lx - hx[i]).abs () <= HANDLE && (ly - hy[i]).abs () <= HANDLE) {
+                    return i + 1;
+                }
+            }
+            if (art is Engine.WordArt && (lx).abs () <= HANDLE && (ly + hh + ROTATE_REACH).abs () <= HANDLE) {
+                return 9;
+            }
+        }
+        return lx.abs () <= hw && ly.abs () <= hh ? 0 : -1;
+    }
+
+    private Engine.Placed? art_at (double x, double y, out int part) {
+        part = -1;
+        if (view == null || view.sheet != state.sheet || x < header_width () || y < header_height ()) {
+            return null;
+        }
+        // WordArt is drawn over charts, so it is hit first.
+        for (int i = view.word_art.length - 1; i >= 0; i--) {
+            var art = view.word_art[i];
+            double lx, ly;
+            art_local (art, x, y, out lx, out ly);
+            part = art_part (art, lx, ly, art_kind == "shape" && art.id == art_selected);
+            if (part >= 0) {
+                return art;
+            }
+        }
+        for (int i = view.charts.length - 1; i >= 0; i--) {
+            var chart = view.charts[i];
+            double lx, ly;
+            art_local (chart, x, y, out lx, out ly);
+            part = art_part (chart, lx, ly, art_kind == "chart" && chart.id == art_selected);
+            if (part >= 0) {
+                return chart;
+            }
+        }
+        return null;
+    }
+
+    private string? word_art_cursor (double x, double y) {
+        if (art_grab >= 0) {
+            return art_grab == 9 ? "grabbing" : art_grab == 0 ? "move" : null;
+        }
+        int part;
+        if (art_at (x, y, out part) == null) {
+            return null;
+        }
+        switch (part) {
+            case 1: case 5: return "nwse-resize";
+            case 3: case 7: return "nesw-resize";
+            case 2: case 6: return "ns-resize";
+            case 4: case 8: return "ew-resize";
+            case 9: return "grab";
+            default: return "move";
+        }
+    }
+
+    private bool press_word_art (double x, double y, int presses) {
+        int part;
+        var art = art_at (x, y, out part);
+        if (art == null) {
+            return false;
+        }
+        grab_focus ();
+        art_selected = art.id;
+        art_kind = (art is Engine.WordArt) ? "shape" : "chart";
+        if (presses == 2 && part == 0) {
+            if (art_kind == "shape") {
+                word_art_activated (art.id);
+            } else {
+                chart_activated (art.id);
+            }
+            queue_draw ();
+            return true;
+        }
+        art_grab = part;
+        art_start_x = x;
+        art_start_y = y;
+        art_start_rect = art_rect (art);
+        art_start_rotation = art.rotation;
+        queue_draw ();
+        return true;
+    }
+
+    private void drag_word_art (double x, double y) {
+        var art = art_by_id (art_selected);
+        if (art == null) {
+            return;
+        }
+        var z = zoom_factor;
+        var start = art_start_rect;
+        float left = start.origin.x, top = start.origin.y, width = start.size.width, height = start.size.height;
+        if (art_grab == 0) {
+            left += (float) (x - art_start_x);
+            top += (float) (y - art_start_y);
+        } else if (art_grab == 9) {
+            var cx = start.origin.x + start.size.width / 2.0;
+            var cy = start.origin.y + start.size.height / 2.0;
+            var degrees = Math.atan2 (y - cy, x - cx) * 180 / Math.PI + 90;
+            if (drag_shift) {
+                degrees = Math.round (degrees / 15) * 15;
+            }
+            art.rotation = (degrees % 360 + 360) % 360;
+            queue_draw ();
+            return;
+        } else {
+            // The pointer's movement in the frame the WordArt was grabbed in; the opposite edge stays put.
+            var a = -art_start_rotation * Math.PI / 180;
+            var dx = (x - art_start_x) * Math.cos (a) - (y - art_start_y) * Math.sin (a);
+            var dy = (x - art_start_x) * Math.sin (a) + (y - art_start_y) * Math.cos (a);
+            double l = -start.size.width / 2.0, t = -start.size.height / 2.0;
+            double r = start.size.width / 2.0, b = start.size.height / 2.0;
+            var h = art_grab;
+            if (h == 1 || h == 7 || h == 8) l += dx;
+            if (h == 3 || h == 4 || h == 5) r += dx;
+            if (h == 1 || h == 2 || h == 3) t += dy;
+            if (h == 5 || h == 6 || h == 7) b += dy;
+            var min = 12.0 * z;
+            if (r - l < min) {
+                if (h == 1 || h == 7 || h == 8) l = r - min; else r = l + min;
+            }
+            if (b - t < min) {
+                if (h == 1 || h == 2 || h == 3) t = b - min; else b = t + min;
+            }
+            // Back to the sheet: the new centre is the old one moved by the change, turned with the shape.
+            var ox = (l + r) / 2.0;
+            var oy = (t + b) / 2.0;
+            var turn = art_start_rotation * Math.PI / 180;
+            var cx = start.origin.x + start.size.width / 2.0 + ox * Math.cos (turn) - oy * Math.sin (turn);
+            var cy = start.origin.y + start.size.height / 2.0 + ox * Math.sin (turn) + oy * Math.cos (turn);
+            width = (float) (r - l);
+            height = (float) (b - t);
+            left = (float) (cx - width / 2.0);
+            top = (float) (cy - height / 2.0);
+        }
+        // Show it where it will land: the anchor cell and offset follow the top-left corner.
+        var col = column_at (double.max (left, header_width ()));
+        var row = row_at (double.max (top, header_height ()));
+        art.col = col;
+        art.row = row;
+        art.dx = (left - column_x (col)) / z;
+        art.dy = (top - row_y (row)) / z;
+        art.width = width / z;
+        art.height = height / z;
+        queue_draw ();
+    }
+
+    private void finish_word_art () {
+        var art = art_by_id (art_selected);
+        var grab = art_grab;
+        art_grab = -1;
+        if (art == null) {
+            return;
+        }
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("kind").add_string_value (art_kind);
+        b.set_member_name ("id").add_int_value (art.id);
+        b.set_member_name ("at").add_string_value (Refs.cell (art.row, art.col));
+        b.set_member_name ("dx").add_double_value (art.dx);
+        b.set_member_name ("dy").add_double_value (art.dy);
+        b.set_member_name ("width").add_double_value (art.width);
+        b.set_member_name ("height").add_double_value (art.height);
+        if (art_kind == "shape") {
+            b.set_member_name ("rotation").add_double_value (art.rotation);
+        }
+        b.end_object ();
+        run.begin ("object.move", Json.to_string (b.get_root (), false));
+    }
+
+    public void delete_selected_object () {
+        if (art_selected != 0) {
+            run.begin ("object.delete", "{\"kind\":\"%s\",\"id\":%u}".printf (art_kind, art_selected));
+            art_selected = 0;
+        }
+    }
+
+    public Engine.WordArt? word_art_with (uint32 id) {
+        return placed_by ("shape", id) as Engine.WordArt;
+    }
+
+    /** The id of the selected WordArt, or 0. */
+    public uint32 selected_word_art () {
+        return art_kind == "shape" && art_by_id (art_selected) != null ? art_selected : 0;
+    }
+
+    /** The id of the selected chart, or 0. */
+    public uint32 selected_chart () {
+        return art_kind == "chart" && art_by_id (art_selected) != null ? art_selected : 0;
+    }
+
+    /** Selection outline and handles on the selected WordArt. */
+    private void draw_word_art_handles (Gtk.Snapshot snapshot) {
+        var art = art_by_id (art_selected);
+        if (art == null) {
+            return;
+        }
+        var r = art_rect (art);
+        var color = accent ();
+        snapshot.save ();
+        snapshot.translate (Graphene.Point ().init (r.origin.x + r.size.width / 2, r.origin.y + r.size.height / 2));
+        snapshot.rotate ((float) art.rotation);
+        var box = Graphene.Rect ().init (-r.size.width / 2, -r.size.height / 2, r.size.width, r.size.height);
+        var edge = Gsk.RoundedRect ().init_from_rect (box, 0);
+        snapshot.append_border (edge, { 1, 1, 1, 1 }, { color, color, color, color });
+        var hw = r.size.width / 2;
+        var hh = r.size.height / 2;
+        float[] hx = { -hw, 0, hw, hw, hw, 0, -hw, -hw };
+        float[] hy = { -hh, -hh, -hh, 0, hh, hh, hh, 0 };
+        var white = rgba (null, "#ffffff");
+        for (int i = 0; i < 8; i++) {
+            var square = Graphene.Rect ().init (hx[i] - 4, hy[i] - 4, 8, 8);
+            snapshot.append_color (color, square);
+            snapshot.append_color (white, Graphene.Rect ().init (hx[i] - 3, hy[i] - 3, 6, 6));
+        }
+        // The rotate handle: a round knob on a stem above the top edge.
+        var stem = Graphene.Rect ().init (-0.5f, (float) (-hh - ROTATE_REACH), 1, (float) ROTATE_REACH);
+        snapshot.append_color (color, stem);
+        var knob = Graphene.Rect ().init (-5, (float) (-hh - ROTATE_REACH - 5), 10, 10);
+        snapshot.push_rounded_clip (Gsk.RoundedRect ().init_from_rect (knob, 5));
+        snapshot.append_color (color, knob);
+        snapshot.pop ();
+        snapshot.restore ();
+    }
+
     // Decorative text: shadow, outline and fill as layouts, as the engine's text properties say.
     private void draw_word_art (Gtk.Snapshot snapshot) {
         foreach (var art in view.word_art) {
             var z = zoom_factor;
-            var r = Graphene.Rect ().init ((float) (column_x (art.col) + art.dx * z), (float) (row_y (art.row) + art.dy * z),
-                                           (float) (art.width * z), (float) (art.height * z));
+            var r = art_rect (art);
             var layout = create_pango_layout (art.text);
             var font = new Pango.FontDescription ();
             if (art.font != null) {
@@ -1416,7 +1737,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             snapshot.save ();
             snapshot.translate (Graphene.Point ().init (r.origin.x + r.size.width / 2, r.origin.y + r.size.height / 2));
             snapshot.rotate ((float) art.rotation);
-            snapshot.translate (Graphene.Point ().init (-r.size.width / 2, (r.size.height - h) / 2));
+            snapshot.translate (Graphene.Point ().init (-r.size.width / 2, -h / 2.0f));
             if (art.shadow != null) {
                 var shade = rgba (null, art.shadow);
                 shade.alpha = 0.8f;

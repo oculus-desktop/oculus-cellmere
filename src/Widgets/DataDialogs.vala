@@ -121,4 +121,94 @@ namespace Cellmere.DataDialogs {
         dialog.show_over (parent);
         return true;
     }
+
+    private Gtk.Entry range_entry (string text, string label) {
+        var entry = new Gtk.Entry () { text = text, hexpand = true, activates_default = true };
+        entry.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
+        return entry;
+    }
+
+    /** Data › Advanced Filter: filter the list in place, or copy the matches (optionally without duplicates). */
+    public void advanced_filter (SheetView view, Gtk.Widget parent) {
+        Engine.Range selection = Engine.Range ();
+        var has_selection = view.state.ranges.length > 0;
+        if (has_selection) {
+            selection = view.state.ranges[0];
+        }
+        var list = range_entry (has_selection && (selection.r1 > selection.r0 || selection.c1 > selection.c0)
+                                ? Refs.range (selection.r0, selection.c0, selection.r1, selection.c1) : "",
+                                _("List range"));
+        var criteria = range_entry ("", _("Criteria range"));
+        var copy_to = range_entry ("", _("Copy to"));
+        var unique = new Gtk.CheckButton.with_label (_("Unique records only"));
+        var form = new Form ();
+        form.section (_("Advanced Filter"));
+        form.row (_("List range:"), list);
+        form.row (_("Criteria range:"), criteria);
+        form.row (_("Copy to:"), copy_to);
+        form.section (_("Options"));
+        form.option (unique);
+
+        var typed_list = list.text;
+        var typed_criteria = "";
+        var typed_copy = "";
+        var only_unique = false;
+        list.changed.connect (() => { typed_list = list.text; });
+        criteria.changed.connect (() => { typed_criteria = criteria.text; });
+        copy_to.changed.connect (() => { typed_copy = copy_to.text; });
+        unique.toggled.connect (() => { only_unique = unique.active; });
+        var dialog = new Panel (_("Advanced Filter"), form, 0, _("Filter"));
+        dialog.applied.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ();
+            if (typed_list.strip () != "") {
+                b.set_member_name ("range").add_string_value (typed_list.strip ());
+            }
+            if (typed_criteria.strip () != "") {
+                b.set_member_name ("criteria").add_string_value (typed_criteria.strip ());
+            }
+            if (typed_copy.strip () != "") {
+                b.set_member_name ("copyTo").add_string_value (typed_copy.strip ());
+            }
+            b.set_member_name ("unique").add_boolean_value (only_unique);
+            b.end_object ();
+            view.grab_focus ();
+            view.run.begin ("data.advancedFilter", Json.to_string (b.get_root (), false));
+        });
+        dialog.show_over (parent);
+    }
+
+    /** Select Data for a chart: the range its series read, as `Sheet1!A1:D7` or just `A1:D7` on this sheet. */
+    public void select_chart_data (SheetView view, Gtk.Widget parent, uint32 chart) {
+        var range = range_entry ("", _("Chart data range"));
+        var by_rows = new Gtk.CheckButton.with_label (_("Series in rows"));
+        var form = new Form ();
+        form.section (_("Chart Data"));
+        form.row (_("Data range:"), range);
+        form.option (by_rows);
+        var typed = "";
+        var rows = false;
+        range.changed.connect (() => { typed = range.text; });
+        by_rows.toggled.connect (() => { rows = by_rows.active; });
+        var sheet = view.state.sheet;
+        var sheet_name = sheet >= 0 && sheet < view.state.tabs.length ? view.state.tabs[sheet].name : "";
+        var dialog = new Panel (_("Select Chart Data"), form, 0, _("Apply"));
+        dialog.applied.connect (() => {
+            var text = typed.strip ();
+            if (text == "") {
+                return;
+            }
+            if (!("!" in text) && sheet_name != "") {
+                text = "%s!%s".printf (Refs.quoted_sheet (sheet_name), text);
+            }
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("chart").add_int_value (chart);
+            b.set_member_name ("range").add_string_value (text);
+            b.set_member_name ("byRows").add_boolean_value (rows);
+            b.end_object ();
+            view.grab_focus ();
+            view.run.begin ("chart.selectData", Json.to_string (b.get_root (), false));
+        });
+        dialog.show_over (parent);
+    }
 }
