@@ -69,6 +69,18 @@
   </supports>
 
   <releases>
+    <release version="0.3.0" date="2026-12-17">
+      <description>
+        <p>Objects, data tools and faster column sizing:</p>
+        <ul>
+          <li>Insert WordArt, then select, move, resize, rotate, format and delete it; charts can be selected, moved, resized and deleted too</li>
+          <li>Double-click a column or row header edge to AutoFit it, as in Excel</li>
+          <li>Data menu: Custom Sort, Sort A to Z and Z to A, Remove Duplicates, Subtotal and Advanced Filter</li>
+          <li>Select Chart Data changes the range a chart reads</li>
+          <li>Open more formats: XLT, XLSB, tab-separated, SYLK and HTML tables</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-17">
       <description>
         <p>Internal: shares more code with Quill (startup, recovery, printing and styling). No visible changes.</p>
