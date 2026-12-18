@@ -197,6 +197,12 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         view.append (_("Full Screen"), "win.full-screen");
         menu.append_section (null, view);
 
+        var data = new Menu ();
+        data.append (_("Sort A to Z"), "win.sort-ascending");
+        data.append (_("Sort Z to A"), "win.sort-descending");
+        data.append (_("Custom Sort…"), "win.sort");
+        menu.append_section (null, data);
+
         var file = new Menu ();
         file.append (_("New from Template…"), "win.new-from-template");
         file.append (_("Save As…"), "win.save-as");
@@ -312,6 +318,9 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         add_command ("delete-rows", "home.deleteRows");
         add_command ("delete-columns", "home.deleteColumns");
         add_command ("insert-sheet", "home.insertSheet");
+        add_command ("sort", "data.sort", "{}");
+        add_command ("sort-ascending", "data.sortAscending");
+        add_command ("sort-descending", "data.sortDescending");
         add_command ("freeze", "view.freezePanes");
         add_command ("unfreeze", "view.unfreezePanes");
         var borders = new SimpleAction ("borders", VariantType.STRING);
@@ -400,6 +409,13 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
                 dialog.add_response ("close", _("Close"));
                 dialog.close_response = "close";
                 dialog.present (this);
+                break;
+            case "dialog":
+                if (request.get_string_member ("name") == "sort") {
+                    SortDialog.show (sheet_view, this, request.get_object_member ("params"));
+                } else {
+                    debug ("Engine dialog not handled: %s", request.get_string_member ("name"));
+                }
                 break;
             case "openUrl":
                 open_url.begin (request.get_string_member ("url"));
