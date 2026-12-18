@@ -24,19 +24,19 @@ public class Cellmere.StatusBar : Gtk.Box {
         var out_button = new Gtk.Button.from_icon_name ("zoom-out-symbolic") {
             action_name = "win.zoom-out",
             css_classes = { "flat" },
-            tooltip_markup = Application.accel_tooltip ("win.zoom-out", _("Zoom Out"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-out", _("Zoom Out"))
         };
         out_button.update_property (Gtk.AccessibleProperty.LABEL, _("Zoom Out"), -1);
         percent = new Gtk.Button.with_label ("100%") {
             action_name = "win.zoom-reset",
             css_classes = { "flat" },
-            tooltip_markup = Application.accel_tooltip ("win.zoom-reset", _("Reset Zoom"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-reset", _("Reset Zoom"))
         };
         percent.add_css_class (Granite.CssClass.NUMERIC);
         var in_button = new Gtk.Button.from_icon_name ("zoom-in-symbolic") {
             action_name = "win.zoom-in",
             css_classes = { "flat" },
-            tooltip_markup = Application.accel_tooltip ("win.zoom-in", _("Zoom In"))
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-in", _("Zoom In"))
         };
         in_button.update_property (Gtk.AccessibleProperty.LABEL, _("Zoom In"), -1);
         zoom.append (out_button);

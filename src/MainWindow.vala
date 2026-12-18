@@ -7,7 +7,7 @@ using OculusCraft;
 
 // One workbook per window, laid out and behaving like Quill. Every file the window touches comes
 // from a file chooser, a drop or the system, so the sandbox needs no file permissions.
-public class Cellmere.MainWindow : Gtk.ApplicationWindow {
+public class Cellmere.MainWindow : OculusCraft.AppWindow {
     private Engine.Session session;
     public SheetView sheet_view { get; private set; }
     private FormatBar format_bar;
@@ -27,10 +27,10 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     private bool opening = false;
     private bool close_confirmed = false;
     private bool busy_saving = false;
-    private string recovery_id = Recovery.new_id ();
+    private string recovery_id = Application.recovery.new_id ();
     private uint autosave_source = 0;
     private int64 autosaved_generation = -1;
-    private Recovery.Entry? pending_recovery = null;
+    private OculusCraft.Recovery.Entry? pending_recovery = null;
     private bool recovered = false;
     private string? lossy_confirmed_path = null;
     private uint inhibit_cookie = 0;
@@ -150,7 +150,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     private static Gtk.Button toolbar_button (string icon, string action, string label) {
         var button = new Gtk.Button () {
             child = new Gtk.Image.from_icon_name (icon) { icon_size = Gtk.IconSize.LARGE },
-            tooltip_markup = Application.accel_tooltip (action, label),
+            tooltip_markup = OculusCraft.Application.accel_tooltip (action, label),
             action_name = action
         };
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
@@ -170,7 +170,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             primary = true
         };
         var find_button = new Gtk.Button.from_icon_name ("edit-find-symbolic") {
-            tooltip_markup = Application.accel_tooltip ("win.find", _("Find…")),
+            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.find", _("Find…")),
             action_name = "win.find"
         };
         find_button.update_property (Gtk.AccessibleProperty.LABEL, _("Find…"), -1);
@@ -456,9 +456,14 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         return sheet_view.state.is_open;
     }
 
+    /** True while the window has no workbook and nothing is loading. */
+    public override bool is_blank {
+        get { return !has_workbook () && !opening; }
+    }
+
     /** One workbook per window: a window that already has one starts the new one in another. */
     private void on_new (string? sample = null) {
-        if (!has_workbook () && !opening) {
+        if (is_blank) {
             start_new (sample);
             return;
         }
@@ -522,6 +527,10 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         return frame;
     }
 
+    public override void start_blank () {
+        start_new ();
+    }
+
     public void start_new (string? sample = null) {
         if (!opening) {
             new_workbook.begin (sample);
@@ -573,7 +582,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         });
     }
 
-    public void open_file (File file) {
+    public override void open_file (File file) {
         open_checked.begin (file);
     }
 
@@ -648,7 +657,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         } else {
             document_name = name;
             remember (path);
-            Recovery.discard (recovery_id);
+            Application.recovery.discard (recovery_id);
             yield sheet_view.apply (result);
             show_notices (path);
         }
@@ -718,25 +727,25 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         var generation = state.generation;
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("path")
-            .add_string_value (Recovery.document_path (recovery_id, state.has_macros)).end_object ();
+            .add_string_value (Application.recovery.document_path (recovery_id, state.has_macros ? 1 : 0)).end_object ();
         var result = yield session.execute ("cm.snapshot", Json.to_string (b.get_root (), false));
         if (result.ok) {
             autosaved_generation = generation;
-            Recovery.write_info (recovery_id, document_name);
+            Application.recovery.write_info (recovery_id, document_name);
         } else {
             debug ("Autosave failed: %s", result.error);
         }
     }
 
     /** Opens a copy left behind by a session that did not finish; Save asks where to keep it. */
-    public void recover (Recovery.Entry entry) {
+    public void recover (OculusCraft.Recovery.Entry entry) {
         pending_recovery = entry;
         recovery_id = entry.id;
         load.begin (File.new_for_path (entry.path), null);
     }
 
-    public void offer_recovery () {
-        var entries = Recovery.pending ();
+    public override void offer_recovery () {
+        var entries = Application.recovery.pending ();
         if (entries.length == 0) {
             return;
         }
@@ -757,7 +766,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             var first = true;
             foreach (var entry in entries) {
                 if (response == "discard") {
-                    Recovery.discard (entry.id);
+                    Application.recovery.discard (entry.id);
                 } else if (response == "recover") {
                     if (first && is_empty ()) {
                         recover (entry);
@@ -820,7 +829,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             application.uninhibit (inhibit_cookie);
             inhibit_cookie = 0;
         }
-        Recovery.discard (recovery_id);
+        Application.recovery.discard (recovery_id);
         Application.settings.set_boolean ("window-maximized", maximized);
         if (!maximized) {
             Application.settings.set_int ("window-width", default_width);
@@ -883,7 +892,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     public void note_saved () {
         autosaved_generation = -1;
         notice.reveal_child = false;
-        Recovery.discard (recovery_id);
+        Application.recovery.discard (recovery_id);
         if (sheet_view.state.path != null) {
             remember (sheet_view.state.path);
         }
@@ -943,7 +952,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         recovered = false;
         autosaved_generation = -1;
         notice.reveal_child = false;
-        Recovery.discard (recovery_id);
+        Application.recovery.discard (recovery_id);
         remember (path);
         yield sheet_view.apply (result);
         return true;

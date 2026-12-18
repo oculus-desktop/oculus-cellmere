@@ -217,7 +217,7 @@ public class Cellmere.FormatBar : Gtk.Box {
             icon_name = icon,
             css_classes = { "flat" },
             focus_on_click = false,
-            tooltip_markup = action != null ? Application.accel_tooltip (action, label) : label
+            tooltip_markup = action != null ? OculusCraft.Application.accel_tooltip (action, label) : label
         };
         button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
         // Not "toggled": that also fires when the button follows the cell.

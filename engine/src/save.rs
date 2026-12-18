@@ -6,36 +6,15 @@
 //! destination, keeping the old bytes to put back on failure. (Not by saving to a staging path:
 //! GridCraft records where a workbook was saved, and rewrites its links for that folder.)
 
-use std::ffi::{CString, c_char, c_void};
-use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use gridcraft_engine::Session;
+use oculus_craft_ffi::portal::{self, unsupported, write_into};
 use gridcraft_engine::io::{self, FileKind};
 use serde_json::{Value, json};
 
-unsafe extern "C" {
-    fn getxattr(path: *const c_char, name: *const c_char, value: *mut c_void, size: usize) -> isize;
-}
-
-/// Where the document portal says `path` really lives, if it is a portal file.
-fn host_path(path: &Path) -> Option<Vec<u8>> {
-    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let name = CString::new("user.document-portal.host-path").ok()?;
-    let mut buf = vec![0u8; 4096];
-    // SAFETY: both strings are NUL-terminated and `buf` is writable for the length passed.
-    let n = unsafe { getxattr(path.as_ptr(), name.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
-    buf.truncate(usize::try_from(n).ok()?);
-    Some(buf)
-}
-
 fn is_online_account(path: &str) -> bool {
-    host_path(Path::new(path)).is_some_and(|p| p.windows(6).any(|w| w == b"/gvfs/"))
-}
-
-fn unsupported(error: &str) -> bool {
-    error.contains("(os error 95)")
+    portal::is_online_account(Path::new(path))
 }
 
 fn is_text(kind: Option<FileKind>) -> bool {
@@ -96,23 +75,4 @@ pub fn export_pdf(session: &mut Session, path: &str) -> Result<Value, String> {
     let bytes = made.get("base64").and_then(Value::as_str).and_then(io::base64_decode).ok_or("the PDF could not be produced")?;
     write_into(Path::new(path), &bytes).map_err(|e| format!("{path}: {e}"))?;
     Ok(json!({"path": path, "bytes": bytes.len()}))
-}
-
-/// Replaces the contents of `target` in place, putting the old contents back if that fails.
-fn write_into(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let old = match std::fs::read(target) {
-        Ok(old) => Some(old),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
-    let write = |bytes: &[u8]| {
-        let mut file = std::fs::File::create(target)?;
-        file.write_all(bytes)?;
-        file.sync_all()
-    };
-    write(bytes).inspect_err(|_| {
-        if let Some(old) = &old {
-            let _ = write(old);
-        }
-    })
 }

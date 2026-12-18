@@ -39,7 +39,6 @@ app_sources = files(
     'src/MainWindow.vala',
     'src/Style.vala',
     'src/Printing.vala',
-    'src/Recovery.vala',
     'src/Engine/Model.vala',
     'src/Engine/Session.vala',
     'src/Widgets/Axis.vala',
