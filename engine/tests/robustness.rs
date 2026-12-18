@@ -34,7 +34,7 @@ fn damaged_files_are_refused_or_opened_without_a_crash() {
         cases.push((format!("flip-{at}.xlsm"), bytes));
     }
     let mut book = Workbench::new();
-    book.new_workbook().unwrap();
+    book.new_workbook(None).unwrap();
     book.run("cm.commit", json!({"cell": "A1", "input": "kept"})).unwrap();
     for (name, bytes) in cases {
         let path = folder.join(&name);
@@ -51,7 +51,7 @@ fn damaged_files_are_refused_or_opened_without_a_crash() {
 #[test]
 fn a_million_row_sheet_is_quick_to_show() {
     let mut b = Workbench::new();
-    b.new_workbook().unwrap();
+    b.new_workbook(None).unwrap();
     for (cell, input) in [("A1", "1"), ("A500000", "2"), ("A1048576", "3"), ("B1048576", "=SUM(A1:A1048576)")] {
         b.run("cm.commit", json!({"cell": cell, "input": input})).unwrap();
     }

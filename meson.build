@@ -1,11 +1,19 @@
 project(
     'com.oculusdesktop.cellmere',
     'vala', 'c',
-    version: '0.1.0',
+    version: '0.2.0',
     meson_version: '>=0.58.0'
 )
 
 gnome = import('gnome')
+
+# Shared dialogs and helpers (liboculuscraft.so.1), built as a subproject: ./subprojects/oculus-craft is a
+# symlink to the sibling checkout for development, and a git source in the Flatpak manifest.
+oculuscraft_proj = subproject('oculus-craft')
+oculuscraft_dep = oculuscraft_proj.get_variable('oculuscraft_dep')
+add_project_arguments('--vapidir', oculuscraft_proj.get_variable('oculuscraft_vapidir'), language: 'vala')
+# Targets that compile the app's UI add this (the pure-logic tests do not link GTK).
+craft_vala_args = ['--pkg', 'oculuscraft-1']
 i18n = import('i18n')
 
 add_project_arguments('-DGETTEXT_PACKAGE="@0@"'.format (meson.project_name()), language:'c')
@@ -36,7 +44,6 @@ app_sources = files(
     'src/Engine/Session.vala',
     'src/Widgets/Axis.vala',
     'src/Widgets/ChartPainter.vala',
-    'src/Widgets/Dialogs.vala',
     'src/Widgets/FindBar.vala',
     'src/Widgets/FormatBar.vala',
     'src/Widgets/FormulaBar.vala',
@@ -55,6 +62,7 @@ app_deps = [
     dependency('gobject-2.0'),
     dependency('json-glib-1.0'),
     dependency('granite-9'),
+    oculuscraft_dep,
     dependency('gtk4', version: '>= 4.12'),
     dependency('libadwaita-1', version: '>=1.8.0'),
     dependency('poppler-glib'),
@@ -69,6 +77,7 @@ executable(
     'src/Main.vala',
     config_file,
     dependencies: app_deps,
+    vala_args: craft_vala_args,
     install : true
 )
 

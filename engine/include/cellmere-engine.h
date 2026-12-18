@@ -16,7 +16,7 @@ const char *cm_session_result (const CmSession *session);
 void cm_string_free (char *s);
 
 int cm_session_open (CmSession *session, const char *path, const char *options_json);
-int cm_session_new_workbook (CmSession *session);
+int cm_session_new_workbook (CmSession *session, const char *sample);
 int cm_session_run (CmSession *session, const char *command, const char *params_json);
 
 /* Free the returned strings with cm_string_free; NULL means see cm_session_error. */

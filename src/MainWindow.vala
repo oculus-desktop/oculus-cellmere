@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+using OculusCraft;
+
 // One workbook per window, laid out and behaving like Quill. Every file the window touches comes
 // from a file chooser, a drop or the system, so the sandbox needs no file permissions.
 public class Cellmere.MainWindow : Gtk.ApplicationWindow {
@@ -68,7 +70,9 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
             icon = new ThemedIcon ("com.oculusdesktop.cellmere")
         };
         welcome.append_button (new ThemedIcon ("document-new"), _("New Spreadsheet"), _("Start with an empty sheet"))
-            .clicked.connect (on_new);
+            .clicked.connect (() => on_new ());
+        welcome.append_button (new ThemedIcon ("document-new"), _("New from Template…"), _("Start from a budget, dashboard or gradebook"))
+            .clicked.connect (() => on_new_from_template.begin ());
         welcome.append_button (new ThemedIcon ("document-open"), _("Open a Spreadsheet…"), _("Choose a file from your computer"))
             .clicked.connect (on_open);
 
@@ -194,6 +198,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         menu.append_section (null, view);
 
         var file = new Menu ();
+        file.append (_("New from Template…"), "win.new-from-template");
         file.append (_("Save As…"), "win.save-as");
         file.append (_("Export to PDF…"), "win.export-pdf");
         file.append (_("Print…"), "win.print");
@@ -263,7 +268,8 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void add_actions () {
-        add ("new", on_new);
+        add ("new", () => on_new ());
+        add ("new-from-template", () => on_new_from_template.begin ());
         add ("open", on_open);
         var open_recent = new SimpleAction ("open-recent", VariantType.STRING);
         open_recent.activate.connect ((parameter) => open_file (File.new_for_uri (parameter.get_string ())));
@@ -451,26 +457,81 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
     }
 
     /** One workbook per window: a window that already has one starts the new one in another. */
-    private void on_new () {
+    private void on_new (string? sample = null) {
         if (!has_workbook () && !opening) {
-            start_new ();
+            start_new (sample);
             return;
         }
         var window = new MainWindow (application);
-        window.start_new ();
+        window.start_new (sample);
         window.present ();
     }
 
-    public void start_new () {
-        if (!opening) {
-            new_workbook.begin ();
+    /** File › New from Template…: pick a blank sheet or a built-in sample, then open it as New does. */
+    private async void on_new_from_template () {
+        if (opening) {
+            return;
+        }
+        var chooser = new OculusCraft.TemplateChooser () {
+            title = _("New from Template"),
+            accept_label = _("Create"),
+            icon_name = "x-office-spreadsheet"
+        };
+        // Each preview is a real, read-only SheetView on a session of its own, so it looks as the sheet will.
+        chooser.add ("blank", _("Blank Spreadsheet"), _("An empty sheet"), yield make_preview (null));
+        chooser.add ("budget", _("Household Budget"), _("Income, expenses and savings by month"),
+                     yield make_preview ("budget"));
+        chooser.add ("sales", _("Quarterly Sales Dashboard"), _("Sales by region and quarter, with charts"),
+                     yield make_preview ("sales"));
+        chooser.add ("grades", _("Gradebook"), _("Scores, averages and letter grades for a class"),
+                     yield make_preview ("grades"));
+        var choice = yield chooser.choose (this);
+        if (choice != null) {
+            on_new (choice == "blank" ? null : choice);
         }
     }
 
-    private async void new_workbook () {
+    /** A small, non-interactive view of a new workbook (blank or a sample); null if the engine could not make it. */
+    private async Gtk.Widget? make_preview (string? sample) {
+        var preview_session = new Engine.Session ();
+        var result = yield preview_session.new_workbook (sample);
+        if (!result.ok) {
+            return null;
+        }
+        var view = new SheetView (preview_session) {
+            preview = true,
+            focusable = false
+        };
+        // A scrolled window fixes the size (the sheet would otherwise ask for its own) and gives it adjustments.
+        var frame = new Gtk.ScrolledWindow () {
+            child = view,
+            hscrollbar_policy = Gtk.PolicyType.EXTERNAL,
+            vscrollbar_policy = Gtk.PolicyType.EXTERNAL,
+            propagate_natural_width = false,
+            propagate_natural_height = false,
+            width_request = 240,
+            height_request = 140,
+            hexpand = false,
+            vexpand = false,
+            can_target = false,
+            focusable = false,
+            overflow = Gtk.Overflow.HIDDEN
+        };
+        yield view.apply (result);
+        yield view.run ("view.zoom", "{\"percent\":50}");
+        return frame;
+    }
+
+    public void start_new (string? sample = null) {
+        if (!opening) {
+            new_workbook.begin (sample);
+        }
+    }
+
+    private async void new_workbook (string? sample = null) {
         opening = true;
         stack.visible_child_name = "workbook";
-        var result = yield session.new_workbook ();
+        var result = yield session.new_workbook (sample);
         opening = false;
         if (!result.ok) {
             if (!has_workbook ()) {
@@ -1060,6 +1121,7 @@ public class Cellmere.MainWindow : Gtk.ApplicationWindow {
         var grid = new Form ();
         grid.section (_("Spreadsheets"));
         grid.shortcut (_("New Spreadsheet"), "win.new", null);
+        grid.shortcut (_("New from Template…"), "win.new-from-template", null);
         grid.shortcut (_("Open…"), "win.open", null);
         grid.shortcut (_("Save"), "win.save", null);
         grid.shortcut (_("Save As…"), "win.save-as", null);

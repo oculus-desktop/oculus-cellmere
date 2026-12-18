@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+using OculusCraft;
+
 // The sheets of the workbook, under the grid. Right-click or double-click a tab to rename, move
 // or delete it.
 public class Cellmere.SheetTabs : Gtk.Box {

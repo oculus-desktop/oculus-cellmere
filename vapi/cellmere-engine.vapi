@@ -16,7 +16,7 @@ namespace CellmereEngine {
         public unowned string? error ();
         public unowned string? result ();
         public Status open (string path, string? options_json);
-        public Status new_workbook ();
+        public Status new_workbook (string? sample);
         public Status run (string command, string? params_json);
         // These return strings owned by the engine; free them with string_free.
         [CCode (cname = "cm_session_state")]

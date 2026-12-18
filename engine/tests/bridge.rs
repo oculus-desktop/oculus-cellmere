@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 fn bench() -> Workbench {
     let mut b = Workbench::new();
-    b.new_workbook().unwrap();
+    b.new_workbook(None).unwrap();
     b
 }
 
@@ -215,4 +215,16 @@ fn sparklines_reach_the_viewport_with_something_to_draw() {
     let spark = &v["sparklines"][0];
     assert_eq!((spark["r"].as_u64(), spark["c"].as_u64()), (Some(0), Some(3)), "{v}");
     assert_eq!(spark["primitives"].as_array().unwrap().len(), 3, "one column for each value: {spark}");
+}
+
+#[test]
+fn new_workbook_from_each_sample_and_unknown_sample() {
+    let mut b = Workbench::new();
+    for name in ["budget", "sales", "grades"] {
+        b.new_workbook(Some(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(b.run("cm.stats", serde_json::json!({})).is_ok(), "{name} gives a usable session");
+    }
+    assert!(b.new_workbook(Some("no-such-sample")).is_err());
+    // A failed new leaves the previous workbook in place.
+    assert!(b.run("cm.stats", serde_json::json!({})).is_ok());
 }

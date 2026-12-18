@@ -39,6 +39,12 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private int extent_rows = 100;
     private int extent_cols = 30;
 
+    /**
+     * A picture of a workbook (New from Template's thumbnails): no selection, no focus, no editing. The
+     * caller also makes the widget untargetable so no pointer or key input reaches it.
+     */
+    public bool preview { get; set; default = false; }
+
     /** The fill handle is being dragged to this cell. */
     private bool filling = false;
     private int fill_row = 0;
@@ -1103,7 +1109,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             draw_charts (snapshot);
             draw_buttons (snapshot);
         }
-        draw_selection (snapshot);
+        if (!preview) {
+            draw_selection (snapshot);
+        }
         snapshot.pop ();
     }
 

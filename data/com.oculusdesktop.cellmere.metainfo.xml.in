@@ -69,6 +69,11 @@
   </supports>
 
   <releases>
+    <release version="0.2.0" date="2026-12-17">
+      <description>
+        <p>New from Template (Ctrl+Shift+N) starts a household budget, quarterly sales dashboard or gradebook, with a live preview of each.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-09">
       <description>
         <p>First version: edit and save Excel workbooks, CSV and TSV, see charts and conditional formatting, run many macros once you allow them, export to PDF and print.</p>

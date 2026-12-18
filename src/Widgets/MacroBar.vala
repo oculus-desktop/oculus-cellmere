@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+using OculusCraft;
+
 // Everything about macros the user sees: the question whether to enable them, the Stop button while
 // one runs, its message boxes and errors. The engine runs a macro one short slice per call, so the
 // window stays usable and Stop always gets through.

@@ -160,15 +160,18 @@ pub unsafe extern "C" fn cm_session_open(session: *mut CmSession, path: *const c
     guard(s, |b| b.open(path, options).map(Some))
 }
 
-/// Replaces the workbook with a new untitled one.
+/// Replaces the workbook with a new untitled one: blank when `sample` is NULL, else the named built-in
+/// sample (`budget`, `sales`, `grades`).
 ///
 /// # Safety
-/// `session` must be valid.
+/// `session` must be valid; `sample` NULL or NUL-terminated.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn cm_session_new_workbook(session: *mut CmSession) -> i32 {
+pub unsafe extern "C" fn cm_session_new_workbook(session: *mut CmSession, sample: *const c_char) -> i32 {
     // SAFETY: valid or null per the contract.
     let Some(s) = (unsafe { session.as_mut() }) else { return CM_EINVAL };
-    guard(s, |b| b.new_workbook().map(|()| None))
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let sample = if sample.is_null() { None } else { unsafe { text(sample) } };
+    guard(s, |b| b.new_workbook(sample).map(|()| None))
 }
 
 /// Runs an engine command (`cell.set`, `home.bold`) or one of Cellmere's `cm.*` commands.

@@ -82,6 +82,7 @@ public class Cellmere.Application : Gtk.Application {
 
         set_accels_for_action ("app.quit", { "<Control>q" });
         set_accels_for_action ("win.new", { "<Control>n" });
+        set_accels_for_action ("win.new-from-template", { "<Control><Shift>n" });
         set_accels_for_action ("win.open", { "<Control>o" });
         set_accels_for_action ("win.save", { "<Control>s" });
         set_accels_for_action ("win.save-as", { "<Control><Shift>s" });

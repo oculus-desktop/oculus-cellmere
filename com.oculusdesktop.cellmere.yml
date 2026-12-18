@@ -28,6 +28,13 @@ modules:
       - type: dir
         path: .
         skip:
+          - subprojects/oculus-craft   # a development symlink; the real checkout is the next source
+      # liboculuscraft (shared dialogs and helpers), built by meson as a subproject. Switch to a git source
+      # (url https://github.com/oculus-desktop/oculus-craft.git, pinned commit) once the repository is published.
+      - type: dir
+        path: ../oculus-craft
+        dest: subprojects/oculus-craft
+        skip:
           - .flatpak-builder
           - engine/target
           - build

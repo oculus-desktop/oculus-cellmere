@@ -71,9 +71,14 @@ impl Workbench {
         self.generation
     }
 
-    pub fn new_workbook(&mut self) -> Result<(), String> {
+    /// A new untitled workbook: blank, or one of GridCraft's built-in samples (`budget`, `sales`, `grades`).
+    pub fn new_workbook(&mut self, sample: Option<&str>) -> Result<(), String> {
         let mut next = fresh_session();
-        next.execute("file.new", json!({})).map_err(|e| e.to_string())?;
+        let params = match sample {
+            Some(name) => json!({ "sample": name }),
+            None => json!({}),
+        };
+        next.execute("file.new", params).map_err(|e| e.to_string())?;
         self.replace(next);
         Ok(())
     }

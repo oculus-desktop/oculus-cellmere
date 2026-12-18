@@ -114,11 +114,12 @@ public class Cellmere.Engine.Session : Object {
         return result;
     }
 
-    public async Result new_workbook () {
+    /** A new untitled workbook: blank, or a built-in sample ("budget", "sales", "grades"). */
+    public async Result new_workbook (string? sample = null) {
         Result? result = null;
         SourceFunc resume = new_workbook.callback;
         submit ((handle) => {
-            result = collect (handle, handle.new_workbook ());
+            result = collect (handle, handle.new_workbook (sample));
             Idle.add ((owned) resume);
         });
         yield;
