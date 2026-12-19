@@ -18,14 +18,21 @@ namespace Cellmere.ObjectDialogs {
         return field;
     }
 
-    /** Review › New Comment on the active cell. */
-    public void comment (SheetView view, Gtk.Widget parent) {
+    /** New Comment, or Edit Comment with the old text when the active cell already has one. */
+    public async void comment (SheetView view, Gtk.Widget parent) {
+        var found = yield view.run ("cm.comment");
+        Json.Object? old = found.ok && found.value != null && found.value.get_node_type () == Json.NodeType.OBJECT
+            ? found.value.get_object () : null;
         var text = entry (_("Comment"));
+        text.text = old != null ? text_of (old, "text") : "";
+        // A note from a file stays a note; new ones are comments.
+        var command = old != null && !old.get_boolean_member ("threaded") ? "review.newNote" : "review.newComment";
         var form = new Form ();
         form.row (_("Comment:"), text);
-        var typed = "";
+        var typed = text.text;
         text.changed.connect (() => { typed = text.text; });
-        var panel = new Panel (_("New Comment"), form, 420, _("Add"));
+        var panel = new Panel (old != null ? _("Edit Comment") : _("New Comment"), form, 420,
+                               old != null ? _("Save") : _("Add"));
         panel.applied.connect (() => {
             view.grab_focus ();
             if (typed.strip () == "") {
@@ -33,7 +40,7 @@ namespace Cellmere.ObjectDialogs {
             }
             var b = new Json.Builder ();
             b.begin_object ().set_member_name ("text").add_string_value (typed).end_object ();
-            view.run.begin ("review.newComment", json (b));
+            view.run.begin (command, json (b));
         });
         panel.show_over (parent);
         text.grab_focus ();

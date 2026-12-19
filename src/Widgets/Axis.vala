@@ -25,6 +25,8 @@ public class Cellmere.Axis : Object {
     private double[] starts = {};
     private double[] sizes = {};
 
+    private GenericSet<int> sized = new GenericSet<int> (direct_hash, direct_equal);
+
     private int[] outlined = {};
     private int[] depths = {};
     private bool[] marks = {};
@@ -45,6 +47,15 @@ public class Cellmere.Axis : Object {
         index += line;
         starts += at;
         sizes += double.max (size, 0);
+    }
+
+    /** Marks a line whose size somebody chose. */
+    public void add_sized (int line) {
+        sized.add (line);
+    }
+
+    public bool is_sized (int line) {
+        return sized.contains (line);
     }
 
     /** The outline level and collapsed mark of a line, added in increasing order. */
@@ -152,6 +163,9 @@ public class Cellmere.Axis : Object {
         o.get_array_member ("lines").foreach_element ((a, i, element) => {
             var pair = element.get_array ();
             axis.add ((int) pair.get_int_element (0), pair.get_double_element (1));
+        });
+        o.get_array_member ("sized").foreach_element ((a, i, element) => {
+            axis.add_sized ((int) element.get_int ());
         });
         axis.summary_after = o.get_boolean_member ("below");
         o.get_array_member ("outline").foreach_element ((a, i, element) => {

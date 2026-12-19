@@ -9,10 +9,12 @@ using OculusCraft;
 namespace Cellmere.DataDialogs {
     private const string[] SUBTOTAL_FUNCTIONS = { "sum", "count", "average", "max", "min", "product" };
 
-    private string[] column_labels (Engine.Range selection) {
+    // The headings of the list's first row, or the column letter where there is none.
+    private string[] column_labels (SheetView view, Engine.Range selection) {
         string[] labels = {};
         for (int c = selection.c0; c <= selection.c1; c++) {
-            labels += _("Column %s").printf (Refs.column_name (c));
+            var title = view.shown_text (selection.r0, c);
+            labels += title != "" ? title : _("Column %s").printf (Refs.column_name (c));
         }
         return labels;
     }
@@ -35,7 +37,7 @@ namespace Cellmere.DataDialogs {
         Gtk.CheckButton[] boxes = {};
         if (has_block) {
             form.section (_("Columns to compare"));
-            foreach (var label in column_labels (selection)) {
+            foreach (var label in column_labels (view, selection)) {
                 var box = new Gtk.CheckButton.with_label (label) { active = true };
                 boxes += box;
                 form.option (box);
@@ -80,7 +82,7 @@ namespace Cellmere.DataDialogs {
         if (!block (view, out selection)) {
             return false;
         }
-        var labels = column_labels (selection);
+        var labels = column_labels (view, selection);
         var columns = new Gtk.StringList (labels);
         var group = new Gtk.DropDown (columns, null);
         var values = new Gtk.DropDown (columns, null) { selected = labels.length > 1 ? 1 : 0 };

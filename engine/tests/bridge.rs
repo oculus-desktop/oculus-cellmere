@@ -408,3 +408,14 @@ fn the_axis_reports_the_outline_and_what_is_collapsed() {
     let axis = view::axis(&mut b, 0, false).unwrap();
     assert_eq!(axis["outline"].as_array().unwrap().last().unwrap(), &json!([4, 0, true]));
 }
+
+#[test]
+fn an_existing_comment_is_read_back_and_sized_columns_are_reported() {
+    let mut b = bench();
+    assert_eq!(b.run("cm.comment", json!({})).unwrap(), json!(null));
+    b.run("review.newComment", json!({"text": "first"})).unwrap();
+    assert_eq!(b.run("cm.comment", json!({})).unwrap(), json!({"text": "first", "threaded": true}));
+    assert_eq!(view::axis(&mut b, 0, true).unwrap()["sized"], json!([]));
+    b.run("home.columnWidth", json!({"width": 90})).unwrap();
+    assert_eq!(view::axis(&mut b, 0, true).unwrap()["sized"], json!([0]));
+}

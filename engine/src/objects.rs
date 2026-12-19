@@ -41,6 +41,12 @@ pub fn chart(doc: &DocState, id: u64) -> Result<Value, String> {
              "xTitle": chart.x_title, "yTitle": chart.y_title}))
 }
 
+/// `{text, threaded}` of the comment or note on the active cell, or null.
+pub fn comment(doc: &DocState) -> Value {
+    let found = doc.wb.active().and_then(|sheet| sheet.comments.get(&doc.selection.active));
+    found.map_or(Value::Null, |c| json!({"text": c.text, "threaded": c.threaded}))
+}
+
 /// The `chart.set` type name a chart belongs to, or null for kinds the interface does not offer.
 fn family(kind: ChartKind) -> Option<&'static str> {
     use ChartKind::*;

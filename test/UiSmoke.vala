@@ -247,7 +247,14 @@ private async void drive (Cellmere.Application app) {
 
     var second = new Cellmere.MainWindow (app);
     second.present ();
-    second.open_file (File.new_for_path (path));
+    // A copy: opening a file that is already open only presents its window.
+    var copy = Path.build_filename (folder, "budget-copy.xlsx");
+    try {
+        File.new_for_path (path).copy (File.new_for_path (copy), FileCopyFlags.NONE);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    second.open_file (File.new_for_path (copy));
     yield settle (1200);
     assert (second.sheet_view.state.is_open);
     yield second.sheet_view.run ("selection.set", "{\"range\":\"B4\"}");
@@ -278,12 +285,14 @@ private async void drive (Cellmere.Application app) {
     yield usability (app);
     yield objects_by_keyboard (app);
     yield disguised_text (app);
+    yield second_pass (app);
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
     yield charts (app);
     yield macros (app);
     yield macro_save (app);
     FileUtils.unlink (path);
+    FileUtils.unlink (Path.build_filename (folder, "budget-copy.xlsx"));
     FileUtils.unlink (Path.build_filename (folder, "budget.pdf"));
     DirUtils.remove (folder);
     app.release ();
@@ -616,6 +625,20 @@ private async void usability (Cellmere.Application app) {
     assert (Cellmere.FormatBar.format_index (sheet.state.number_format) == 2);
     yield sheet.run ("home.numberFormat", "{\"format\":\"Long Date\"}");
     assert (Cellmere.FormatBar.format_index (sheet.state.number_format) == 5);
+    // A column that a number format widened widens again for a longer value.
+    yield sheet.run ("selection.set", "{\"range\":\"D1\"}");
+    sheet.begin_edit ("1234.5");
+    assert (yield sheet.commit_edit ());
+    yield sheet.run ("home.numberFormat", "{\"format\":\"Currency\"}");
+    yield settle (300);
+    var first = sheet.column_width (3);
+    yield sheet.run ("selection.set", "{\"range\":\"D2\"}");
+    sheet.begin_edit ("12345678901");
+    assert (yield sheet.commit_edit ());
+    yield settle (300);
+    assert (sheet.column_width (3) > first);
+    yield sheet.run ("home.deleteColumns", "{\"cols\":\"D:D\"}");
+    yield sheet.run ("selection.set", "{\"range\":\"C1\"}");
     yield settle (500);
     screenshot (window, "widened");
     var bar = new GenericArray<Gtk.Widget> ();
@@ -929,5 +952,52 @@ private async void annoyances (Cellmere.Application app) {
     var setup = top_dialog ();
     screenshot (setup, "page-setup");
     setup.destroy ();
+    window.force_close ();
+}
+
+// The second QA pass: renaming a sheet leaves the keyboard on the grid, Ctrl+Shift+V pastes values,
+// a comment is edited rather than replaced, and Column Width is in characters.
+private async void second_pass (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (800);
+    var sheet = window.sheet_view;
+
+    window.set_focus (null);
+    window.activate_action ("rename-sheet", null);
+    yield settle (500);
+    ((Granite.Dialog) top_dialog ()).response (Gtk.ResponseType.ACCEPT);
+    yield settle (500);
+    assert (window.get_focus () == sheet);
+
+    sheet.begin_edit ("=2+3");
+    assert (yield sheet.commit_edit ());
+    yield sheet.run ("selection.set", "{\"range\":\"A1\"}");
+    yield sheet.copy ();
+    yield sheet.run ("selection.set", "{\"range\":\"C3\"}");
+    yield press (sheet, Gdk.Key.V, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK);
+    yield settle (500);
+    assert (sheet.state.edit_text == "5");
+
+    yield sheet.run ("review.newComment", "{\"text\":\"old words\"}");
+    window.activate_action ("comment", null);
+    yield settle (600);
+    var panel = top_dialog ();
+    var entries = new GenericArray<Gtk.Widget> ();
+    collect (panel, entries, typeof (Gtk.Entry));
+    assert (((Gtk.Entry) entries[0]).text == "old words");
+    panel.destroy ();
+
+    window.activate_action ("column-width", null);
+    yield settle (500);
+    panel = top_dialog ();
+    var spins = new GenericArray<Gtk.Widget> ();
+    collect (panel, spins, typeof (Gtk.SpinButton));
+    assert (((Gtk.SpinButton) spins[0]).value == 8.43);
+    ((Gtk.SpinButton) spins[0]).value = 20;
+    ((Granite.Dialog) panel).response (Gtk.ResponseType.ACCEPT);
+    yield settle (500);
+    assert (sheet.column_width (2) == 145);
     window.force_close ();
 }

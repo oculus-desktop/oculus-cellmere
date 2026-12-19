@@ -63,8 +63,10 @@ pub fn axis(bench: &mut Workbench, sheet: usize, columns: bool) -> Result<Value,
         .filter(|(_, info)| sh.show_outline_symbols && (info.outline > 0 || info.collapsed))
         .map(|(&i, info)| json!([i, info.outline, info.collapsed]))
         .collect();
+    // Lines the user (or the file) sized: number formats no longer widen those columns.
+    let sized: Vec<u32> = map.iter().filter(|(_, info)| info.custom).map(|(&i, _)| i).collect();
     let below = if columns { sh.summary_right } else { sh.summary_below };
-    Ok(json!({"count": count, "default": default, "lines": lines, "used": used, "outline": outline, "below": below}))
+    Ok(json!({"count": count, "default": default, "lines": lines, "used": used, "outline": outline, "below": below, "sized": sized}))
 }
 
 /// The look of one cell after table styles and conditional formats.

@@ -220,6 +220,9 @@ public class Cellmere.FormatBar : Gtk.Box {
         menu.append (_("New Sheet"), "win.insert-sheet");
         var objects = new GLib.Menu ();
         objects.append_submenu (_("Chart"), chart_menu ());
+        objects.append (_("Picture…"), "win.insert-picture");
+        objects.append (_("Link…"), "win.insert-link");
+        objects.append (_("Comment…"), "win.comment");
         objects.append (_("WordArt…"), "win.insert-word-art");
         menu.append_section (null, objects);
         var removal = new GLib.Menu ();

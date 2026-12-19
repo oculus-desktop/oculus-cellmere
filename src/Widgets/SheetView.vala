@@ -600,7 +600,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var cell = cell_rect (state.row, state.col, state.row, state.col);
         var whole_columns = state.ranges.length > 0 && state.ranges[0].r0 == 0 && state.ranges[0].r1 >= rows.count - 1;
         var whole_rows = state.ranges.length > 0 && state.ranges[0].c0 == 0 && state.ranges[0].c1 >= columns.count - 1;
-        popup_menu (cell_menu (whole_columns, whole_rows), cell.origin.x + cell.size.width / 2,
+        popup_menu (menu_for (whole_columns, whole_rows, state.row, state.col), cell.origin.x + cell.size.width / 2,
                     cell.origin.y + cell.size.height);
     }
 
@@ -626,7 +626,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         return menu;
     }
 
-    private static GLib.Menu cell_menu (bool whole_columns, bool whole_rows) {
+    private static GLib.Menu cell_menu (bool whole_columns, bool whole_rows, bool has_comment, bool has_link) {
         var menu = new GLib.Menu ();
         section (menu, { _("Cut"), _("Copy"), _("Paste"), _("Clear Contents") },
                  { "win.cut", "win.copy", "win.paste", "win.clear" });
@@ -634,23 +634,55 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         format.append_submenu (_("Paste Special"), MainWindow.paste_special_menu ());
         format.append (_("Format Cells…"), "win.format-cells::all");
         menu.append_section (null, format);
-        if (!whole_columns) {
+        if (whole_rows && !whole_columns) {
             section (menu, { _("Insert Rows"), _("Delete Rows"), _("Row Height…"), _("Hide Rows"), _("Unhide Rows") },
                      { "win.insert-rows", "win.delete-rows", "win.row-height", "win.hide-rows", "win.unhide-rows" });
-        }
-        if (!whole_rows) {
+        } else if (whole_columns && !whole_rows) {
             section (menu, { _("Insert Columns"), _("Delete Columns"), _("Column Width…"), _("Hide Columns"),
                              _("Unhide Columns") },
                      { "win.insert-columns", "win.delete-columns", "win.column-width", "win.hide-columns",
                        "win.unhide-columns" });
-        }
-        if (!whole_rows && !whole_columns) {
+        } else {
+            // On cells the row and column commands are folded away, so the menu fits on screen.
+            var lines = new GLib.Menu ();
+            lines.append_submenu (_("Insert"), submenu ({ _("Rows"), _("Columns") },
+                                                        { "win.insert-rows", "win.insert-columns" }));
+            lines.append_submenu (_("Delete"), submenu ({ _("Rows"), _("Columns") },
+                                                        { "win.delete-rows", "win.delete-columns" }));
+            lines.append_submenu (_("Rows and Columns"), submenu (
+                { _("Row Height…"), _("Column Width…"), _("Hide Rows"), _("Hide Columns"), _("Unhide Rows"),
+                  _("Unhide Columns") },
+                { "win.row-height", "win.column-width", "win.hide-rows", "win.hide-columns", "win.unhide-rows",
+                  "win.unhide-columns" }));
+            menu.append_section (null, lines);
             section (menu, { _("Filter by Selected Value"), _("Data Validation…") },
                      { "win.filter-by-value", "win.validation" });
-            section (menu, { _("New Comment…"), _("Delete Comment"), _("Insert Link…"), _("Open Link") },
-                     { "win.comment", "win.delete-comment", "win.insert-link", "win.open-link" });
+            var notes = new GLib.Menu ();
+            notes.append (has_comment ? _("Edit Comment…") : _("New Comment…"), "win.comment");
+            if (has_comment) {
+                notes.append (_("Delete Comment"), "win.delete-comment");
+            }
+            notes.append (has_link ? _("Edit Link…") : _("Insert Link…"), "win.insert-link");
+            if (has_link) {
+                notes.append (_("Open Link"), "win.open-link");
+            }
+            menu.append_section (null, notes);
         }
         return menu;
+    }
+
+    private static GLib.Menu submenu (string[] labels, string[] actions) {
+        var menu = new GLib.Menu ();
+        for (int i = 0; i < labels.length; i++) {
+            menu.append (labels[i], actions[i]);
+        }
+        return menu;
+    }
+
+    // The menu for the cells, with the comment and link entries that fit the cell they act on.
+    private GLib.Menu menu_for (bool whole_columns, bool whole_rows, int row, int col) {
+        unowned Engine.Cell? cell = view != null ? view.cell (row, col) : null;
+        return cell_menu (whole_columns, whole_rows, cell != null && cell.comment, cell != null && cell.link);
     }
 
     private void popup_menu (GLib.Menu menu, double x, double y) {
@@ -694,7 +726,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 select (Refs.cell (row, col), Refs.cell (row, col));
             }
         }
-        popup_menu (cell_menu (y < header_height (), x < header_width ()), x, y);
+        // The commands act on the active cell: the clicked one, unless the click was inside the selection.
+        popup_menu (menu_for (y < header_height (), x < header_width (), inside ? state.row : row,
+                              inside ? state.col : col), x, y);
     }
 
     // --- showing numbers ------------------------------------------------------------------
@@ -750,7 +784,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         foreach (var col in needed.get_keys ()) {
             var key = "%d:%d".printf (sheet, col);
             var before = columns.size (col);
-            if (before != columns.default_size && (auto_widths.lookup (key) == null || auto_widths.lookup (key) != (int64) before)) {
+            if (columns.is_sized (col) && (auto_widths.lookup (key) == null || auto_widths.lookup (key) != (int64) before)) {
                 continue;
             }
             var name = Refs.column_name (col);
@@ -1479,7 +1513,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             switch (Gdk.keyval_to_lower (key)) {
                 case Gdk.Key.c: copy.begin (); return true;
                 case Gdk.Key.x: copy.begin (true); return true;
-                case Gdk.Key.v: paste.begin (); return true;
+                case Gdk.Key.v:
+                    // Ctrl+Shift+V pastes values only, as in Excel.
+                    if (shift) {
+                        activate_action_variant ("win.paste-special", new Variant.string ("values"));
+                    } else {
+                        paste.begin ();
+                    }
+                    return true;
                 case Gdk.Key.a: run_held ("edit.selectAll"); return true;
                 case Gdk.Key.d: run.begin ("edit.fillDown"); return true;
                 case Gdk.Key.r: run.begin ("edit.fillRight"); return true;

@@ -18,20 +18,35 @@ namespace Cellmere.CellDialogs {
         return field;
     }
 
-    /** Column Width… or Row Height…, in pixels at 100 %, for the selected columns or rows. */
+    // Excel's column width unit: digits of the default font (7 px each) beside 5 px of padding; widths
+    // under one character count 12 px to the unit.
+    private double characters (double pixels) {
+        return pixels > 12 ? Math.round ((pixels - 5) / 7 * 100) / 100 : pixels / 12;
+    }
+
+    private int column_pixels (double width) {
+        return (int) Math.round (width >= 1 ? width * 7 + 5 : width * 12);
+    }
+
+    /**
+     * Column Width… in characters of the default font, or Row Height… in points, as Excel measures them,
+     * for the selected columns or rows.
+     */
     public void size (SheetView view, Gtk.Widget parent, bool columns) {
         var title = columns ? _("Column Width") : _("Row Height");
-        var spin = new Gtk.SpinButton.with_range (1, columns ? 1800 : 500, 1) {
-            value = columns ? view.column_width (view.state.col) : view.row_height (view.state.row),
+        var pixels = columns ? view.column_width (view.state.col) : view.row_height (view.state.row);
+        var current = columns ? characters (pixels) : pixels * 0.75;
+        var spin = new Gtk.SpinButton.with_range (0, columns ? 255 : 409, 1) {
+            digits = 2,
+            width_chars = 6,
+            value = current,
             activates_default = true
         };
         var form = new Form ();
-        form.row (columns ? _("Width:") : _("Height:"), spin);
+        form.row (columns ? _("Width (characters):") : _("Height (points):"), spin);
         var panel = new Panel (title, form, 0, _("Apply"));
         var chosen = spin.value;
         spin.value_changed.connect (() => { chosen = spin.value; });
-        // Enter in the field applies, also before the spin button has read what was typed. The key is
-        // taken before the field, which would otherwise keep it.
         var keys = new Gtk.EventControllerKey () { propagation_phase = Gtk.PropagationPhase.CAPTURE };
         keys.key_pressed.connect ((key) => {
             if (key != Gdk.Key.Return && key != Gdk.Key.KP_Enter) {
@@ -44,8 +59,9 @@ namespace Cellmere.CellDialogs {
         spin.add_controller (keys);
         panel.applied.connect (() => {
             view.grab_focus ();
+            var px = columns ? column_pixels (chosen) : (int) Math.round (chosen / 0.75);
             view.run.begin (columns ? "home.columnWidth" : "home.rowHeight",
-                            "{\"%s\":%d}".printf (columns ? "width" : "height", (int) chosen));
+                            "{\"%s\":%d}".printf (columns ? "width" : "height", px));
         });
         panel.show_over (parent);
         spin.grab_focus ();

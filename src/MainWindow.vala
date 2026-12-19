@@ -213,7 +213,6 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         things.append (_("Picture…"), "win.insert-picture");
         things.append (_("Link…"), "win.insert-link");
         things.append (_("Comment…"), "win.comment");
-        things.append (_("Delete Comment"), "win.delete-comment");
         insert.append_submenu (_("Insert"), things);
         var art = new Menu ();
         art.append (_("Insert WordArt…"), "win.insert-word-art");
@@ -634,7 +633,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
                 ObjectDialogs.chart_options.begin (sheet_view, this, id);
             }
         }));
-        need_workbook (add ("comment", () => ObjectDialogs.comment (sheet_view, this)));
+        need_workbook (add ("comment", () => ObjectDialogs.comment.begin (sheet_view, this)));
         add_command ("delete-comment", "review.deleteComment");
         need_workbook (add ("insert-link", () => ObjectDialogs.link (sheet_view, this)));
         need_workbook (add ("insert-picture", () => ObjectDialogs.picture.begin (sheet_view, this)));

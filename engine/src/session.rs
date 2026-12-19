@@ -129,6 +129,7 @@ impl Workbench {
             "cm.expansion" => Ok(region::expansion(self.doc()?)),
             "cm.fillExtent" => Ok(region::fill_down(self.doc()?)),
             "cm.region" => Ok(objects::region(self.doc()?)),
+            "cm.comment" => Ok(objects::comment(self.doc()?)),
             "cm.pageSetup" => Ok(objects::page_setup(self.doc()?)),
             "cm.chartInfo" => objects::chart(self.doc()?, params.get("id").and_then(Value::as_u64).unwrap_or(0)),
             "cm.picture" => objects::picture(self.doc()?, params.get("id").and_then(Value::as_u64).unwrap_or(0)),

@@ -188,6 +188,12 @@ public class Cellmere.SheetTabs : Gtk.Box {
             b.set_member_name ("name").add_string_value (entry.text).end_object ();
             sheet.run.begin ("sheet.rename", Json.to_string (b.get_root (), false));
         });
+        // The tab or menu that opened this is gone by now: typing goes back to the grid, however
+        // the dialog ends.
+        panel.response.connect (() => Idle.add (() => {
+            sheet.grab_focus ();
+            return Source.REMOVE;
+        }));
         panel.show_over (this);
         // The name is selected, ready to be typed over.
         entry.grab_focus ();
