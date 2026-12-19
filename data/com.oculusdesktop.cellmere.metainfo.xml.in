@@ -69,6 +69,20 @@
   </supports>
 
   <releases>
+    <release version="0.4.0" date="2026-12-19">
+      <description>
+        <p>Fixes data loss and adds missing spreadsheet tools:</p>
+        <ul>
+          <li>Mixed formatting inside a cell and sensitivity labels are kept on save</li>
+          <li>Sorting and removing duplicates ask before acting on a single column, and fast typing is no longer lost</li>
+          <li>AutoFilter drop-downs, frozen panes and outline grouping</li>
+          <li>Print preview, page setup with headers and footers</li>
+          <li>Cell borders, styles, format painter and paste special</li>
+          <li>Comments, links, pictures and more chart options</li>
+          <li>Fewer clicks for common tasks and many smaller fixes</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-17">
       <description>
         <p>Objects, data tools and faster column sizing:</p>
