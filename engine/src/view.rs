@@ -331,8 +331,12 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
             if let Some((set, index)) = cfl.as_ref().and_then(|l| l.icon.as_ref()) {
                 o.insert("icon".into(), json!([set, index, gridcraft_engine::cf::icon_count(set)]));
             }
-            if comment {
+            if let Some(comment) = sh.comments.get(&at) {
                 o.insert("comment".into(), true.into());
+                let thread = std::iter::once((&comment.author, &comment.text)).chain(comment.replies.iter().map(|(a, t)| (a, t)));
+                let text: Vec<String> =
+                    thread.map(|(author, text)| if author.is_empty() { text.clone() } else { format!("{author}: {text}") }).collect();
+                o.insert("note".into(), text.join("\n").into());
             }
             if link {
                 o.insert("link".into(), true.into());
@@ -350,6 +354,15 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         .map(|ch| {
             let a = &ch.anchor;
             json!({"id": ch.id, "r": a.cell.row, "c": a.cell.col, "dx": a.dx, "dy": a.dy, "w": a.width, "h": a.height})
+        })
+        .collect();
+
+    let pictures: Vec<Value> = sh
+        .images
+        .iter()
+        .map(|p| {
+            let a = &p.anchor;
+            json!({"id": p.id, "r": a.cell.row, "c": a.cell.col, "dx": a.dx, "dy": a.dy, "w": a.width, "h": a.height})
         })
         .collect();
 
@@ -417,6 +430,7 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         "cells": cells,
         "merges": merges,
         "charts": charts,
+        "pictures": pictures,
         "buttons": buttons,
         "wordArt": word_art,
         "sparklines": sparks,

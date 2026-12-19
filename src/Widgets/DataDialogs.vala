@@ -129,7 +129,7 @@ namespace Cellmere.DataDialogs {
     }
 
     /** Data › Advanced Filter: filter the list in place, or copy the matches (optionally without duplicates). */
-    public void advanced_filter (SheetView view, Gtk.Widget parent) {
+    public async void advanced_filter (SheetView view, Gtk.Widget parent) {
         Engine.Range selection = Engine.Range ();
         var has_selection = view.state.ranges.length > 0;
         if (has_selection) {
@@ -138,6 +138,12 @@ namespace Cellmere.DataDialogs {
         var list = range_entry (has_selection && (selection.r1 > selection.r0 || selection.c1 > selection.c0)
                                 ? Refs.range (selection.r0, selection.c0, selection.r1, selection.c1) : "",
                                 _("List range"));
+        if (list.text == "") {
+            var around = yield view.run ("cm.region");
+            if (around.ok && around.value != null && around.value.get_node_type () == Json.NodeType.VALUE) {
+                list.text = around.value.get_string ();
+            }
+        }
         var criteria = range_entry ("", _("Criteria range"));
         var copy_to = range_entry ("", _("Copy to"));
         var unique = new Gtk.CheckButton.with_label (_("Unique records only"));
@@ -179,14 +185,18 @@ namespace Cellmere.DataDialogs {
     }
 
     /** Select Data for a chart: the range its series read, as `Sheet1!A1:D7` or just `A1:D7` on this sheet. */
-    public void select_chart_data (SheetView view, Gtk.Widget parent, uint32 chart) {
+    public async void select_chart_data (SheetView view, Gtk.Widget parent, uint32 chart) {
         var range = range_entry ("", _("Chart data range"));
+        var info = yield view.run ("cm.chartInfo", "{\"id\":%u}".printf (chart));
+        if (info.ok && info.value != null && !info.value.get_object ().get_null_member ("range")) {
+            range.text = info.value.get_object ().get_string_member ("range");
+        }
         var by_rows = new Gtk.CheckButton.with_label (_("Series in rows"));
         var form = new Form ();
         form.section (_("Chart Data"));
         form.row (_("Data range:"), range);
         form.option (by_rows);
-        var typed = "";
+        var typed = range.text;
         var rows = false;
         range.changed.connect (() => { typed = range.text; });
         by_rows.toggled.connect (() => { rows = by_rows.active; });

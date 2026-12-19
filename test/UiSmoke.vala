@@ -881,5 +881,14 @@ private async void annoyances (Cellmere.Application app) {
     var panel = top_dialog ();
     screenshot (panel, "format-cells");
     panel.destroy ();
+
+    // A comment shows over its cell; page setup opens.
+    yield sheet.run ("selection.set", "{\"range\":\"A1\"}");
+    yield sheet.run ("review.newComment", "{\"text\":\"check this\"}");
+    window.lookup_action ("page-setup").activate (null);
+    yield settle (500);
+    var setup = top_dialog ();
+    screenshot (setup, "page-setup");
+    setup.destroy ();
     window.force_close ();
 }

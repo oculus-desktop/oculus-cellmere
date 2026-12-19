@@ -292,6 +292,19 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         motion.leave.connect (() => hover (-1, -1));
         add_controller (motion);
 
+        has_tooltip = true;
+        query_tooltip.connect ((x, y, keyboard, tooltip) => {
+            if (!state.is_open || view == null || x < header_width () || y < header_height ()) {
+                return false;
+            }
+            unowned var cell = view.cell (row_at (y), column_at (x));
+            if (cell == null || cell.note == "") {
+                return false;
+            }
+            tooltip.set_text (cell.note);
+            return true;
+        });
+
         var zoom = new Gtk.EventControllerScroll (Gtk.EventControllerScrollFlags.VERTICAL);
         zoom.propagation_phase = Gtk.PropagationPhase.CAPTURE;
         zoom.scroll.connect ((dx, dy) => {
@@ -593,7 +606,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private GLib.Menu object_menu () {
         var menu = new GLib.Menu ();
         if (art_kind == "chart") {
-            section (menu, { _("Select Chart Data…"), _("Delete Chart") }, { "win.select-chart-data", "win.delete-object" });
+            section (menu, { _("Chart Options…"), _("Select Chart Data…"), _("Delete Chart") },
+                     { "win.chart-options", "win.select-chart-data", "win.delete-object" });
+        } else if (art_kind == "image") {
+            section (menu, { _("Delete Picture") }, { "win.delete-object" });
         } else {
             section (menu, { _("Format WordArt…"), _("Delete WordArt") }, { "win.format-word-art", "win.delete-object" });
         }
@@ -619,8 +635,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                        "win.unhide-columns" });
         }
         if (!whole_rows && !whole_columns) {
-            section (menu, { _("Filter by Selected Value"), _("Data Validation…"), _("Open Link") },
-                     { "win.filter-by-value", "win.validation", "win.open-link" });
+            section (menu, { _("Filter by Selected Value"), _("Data Validation…") },
+                     { "win.filter-by-value", "win.validation" });
+            section (menu, { _("New Comment…"), _("Delete Comment"), _("Insert Link…"), _("Open Link") },
+                     { "win.comment", "win.delete-comment", "win.insert-link", "win.open-link" });
         }
         return menu;
     }
@@ -645,7 +663,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         if (art != null) {
             grab_focus ();
             art_selected = art.id;
-            art_kind = (art is Engine.WordArt) ? "shape" : "chart";
+            art_kind = kind_of (art);
             queue_draw ();
             popup_menu (object_menu (), x, y);
             return;
@@ -927,6 +945,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         copied_generation = -1;
         art_selected = 0;
         chart_ages.remove_all ();
+        textures.remove_all ();
+        textures_asked.remove_all ();
         hadjustment.value = 0;
         vadjustment.value = 0;
     }
@@ -1526,6 +1546,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private Engine.Placed[] objects () {
         Engine.Placed[] all = {};
         if (view != null && view.sheet == state.sheet) {
+            foreach (var picture in view.pictures) {
+                all += picture;
+            }
             foreach (var chart in view.charts) {
                 all += chart;
             }
@@ -1544,18 +1567,18 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
         var at = step > 0 ? -1 : 0;
         for (int i = 0; i < all.length; i++) {
-            if (all[i].id == art_selected && (all[i] is Engine.WordArt) == (art_kind == "shape")) {
+            if (all[i].id == art_selected && kind_of (all[i]) == art_kind) {
                 at = i;
             }
         }
         at = (at + step + all.length) % all.length;
         var picked = all[at];
         art_selected = picked.id;
-        art_kind = (picked is Engine.WordArt) ? "shape" : "chart";
+        art_kind = kind_of (picked);
         scroll_to_cell (picked.row, picked.col);
         grab_focus ();
         queue_draw ();
-        var kind = art_kind == "shape" ? _("WordArt") : _("Chart");
+        var kind = art_kind == "shape" ? _("WordArt") : art_kind == "image" ? _("Picture") : _("Chart");
         announce (_("%s %d of %d selected").printf (kind, at + 1, all.length), Gtk.AccessibleAnnouncementPriority.MEDIUM);
         return true;
     }
@@ -1990,6 +2013,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 }
             }
             draw_sparklines (snapshot);
+            draw_pictures (snapshot);
             draw_charts (snapshot);
             draw_buttons (snapshot);
             draw_word_art (snapshot);
@@ -2418,6 +2442,48 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
     }
 
+    private void draw_pictures (Gtk.Snapshot snapshot) {
+        var z = zoom_factor;
+        foreach (var picture in view.pictures) {
+            var x = column_x (picture.col) + picture.dx * z;
+            var y = row_y (picture.row) + picture.dy * z;
+            var w = picture.width * z;
+            var h = picture.height * z;
+            if (x > get_width () || y > get_height () || x + w < 0 || y + h < 0 || scrolls_under (picture.row, picture.col)) {
+                continue;
+            }
+            var key = "%d:%u".printf (view.sheet, picture.id);
+            unowned var texture = textures.lookup (key);
+            if (texture == null) {
+                load_picture.begin (picture.id, key);
+                continue;
+            }
+            snapshot.append_texture (texture, Graphene.Rect ().init ((float) x, (float) y, (float) w, (float) h));
+        }
+    }
+
+    private HashTable<string, Gdk.Texture> textures = new HashTable<string, Gdk.Texture> (str_hash, str_equal);
+    private GenericSet<string> textures_asked = new GenericSet<string> (str_hash, str_equal);
+
+    // Asked for once: a picture the toolkit cannot read stays blank.
+    private async void load_picture (uint32 id, string key) {
+        if (textures_asked.contains (key)) {
+            return;
+        }
+        textures_asked.add (key);
+        var result = yield session.execute ("cm.picture", "{\"id\":%u}".printf (id));
+        if (!result.ok || result.value == null) {
+            return;
+        }
+        try {
+            var bytes = new Bytes (Base64.decode (result.value.get_object ().get_string_member ("data")));
+            textures.insert (key, Gdk.Texture.from_bytes (bytes));
+            queue_draw ();
+        } catch (Error e) {
+            debug ("Picture: %s", e.message);
+        }
+    }
+
     private void draw_charts (Gtk.Snapshot snapshot) {
         var z = zoom_factor;
         foreach (var chart in view.charts) {
@@ -2536,12 +2602,23 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private const double HANDLE = 8;
     private const double ROTATE_REACH = 26;
 
-    /** The WordArt or chart of that kind ("shape" or "chart") with this id. */
+    // The engine's name for an object's kind.
+    private static string kind_of (Engine.Placed art) {
+        return (art is Engine.WordArt) ? "shape" : (art is Engine.Picture) ? "image" : "chart";
+    }
+
+    /** The WordArt, chart or picture of that kind ("shape", "chart" or "image") with this id. */
     private Engine.Placed? placed_by (string kind, uint32 id) {
         if (view == null) {
             return null;
         }
-        if (kind == "chart") {
+        if (kind == "image") {
+            foreach (var picture in view.pictures) {
+                if (picture.id == id) {
+                    return picture;
+                }
+            }
+        } else if (kind == "chart") {
             foreach (var chart in view.charts) {
                 if (chart.id == id) {
                     return chart;
@@ -2621,6 +2698,15 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 return chart;
             }
         }
+        for (int i = view.pictures.length - 1; i >= 0; i--) {
+            var picture = view.pictures[i];
+            double lx, ly;
+            art_local (picture, x, y, out lx, out ly);
+            part = art_part (picture, lx, ly, art_kind == "image" && picture.id == art_selected);
+            if (part >= 0) {
+                return picture;
+            }
+        }
         return null;
     }
 
@@ -2650,8 +2736,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
         grab_focus ();
         art_selected = art.id;
-        art_kind = (art is Engine.WordArt) ? "shape" : "chart";
-        if (presses == 2 && part == 0) {
+        art_kind = kind_of (art);
+        if (presses == 2 && part == 0 && art_kind != "image") {
             if (art_kind == "shape") {
                 word_art_activated (art.id);
             } else {
@@ -2793,6 +2879,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             var square = Graphene.Rect ().init (hx[i] - 4, hy[i] - 4, 8, 8);
             snapshot.append_color (color, square);
             snapshot.append_color (white, Graphene.Rect ().init (hx[i] - 3, hy[i] - 3, 6, 6));
+        }
+        // Only WordArt rotates.
+        if (!(art is Engine.WordArt)) {
+            snapshot.restore ();
+            return;
         }
         // The rotate handle: a round knob on a stem above the top edge.
         var stem = Graphene.Rect ().init (-0.5f, (float) (-hh - ROTATE_REACH), 1, (float) ROTATE_REACH);

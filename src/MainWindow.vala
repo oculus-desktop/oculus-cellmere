@@ -130,7 +130,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         sheet_view.state_changed.connect (on_state_changed);
         sheet_view.failed.connect ((message) => toast (message));
         sheet_view.word_art_activated.connect ((id) => WordArtPicker.edit (sheet_view, this, id));
-        sheet_view.chart_activated.connect ((id) => DataDialogs.select_chart_data (sheet_view, this, id));
+        sheet_view.chart_activated.connect ((id) => DataDialogs.select_chart_data.begin (sheet_view, this, id));
         sheet_view.requested.connect (on_request);
         sheet_view.invalid.connect (on_invalid);
 
@@ -209,10 +209,17 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
 
         var insert = new Menu ();
         insert.append_submenu (_("Insert Chart"), FormatBar.chart_menu ());
+        var things = new Menu ();
+        things.append (_("Picture…"), "win.insert-picture");
+        things.append (_("Link…"), "win.insert-link");
+        things.append (_("Comment…"), "win.comment");
+        things.append (_("Delete Comment"), "win.delete-comment");
+        insert.append_submenu (_("Insert"), things);
         var art = new Menu ();
         art.append (_("Insert WordArt…"), "win.insert-word-art");
         art.append (_("Format WordArt…"), "win.format-word-art");
         art.append (_("Delete WordArt"), "win.delete-word-art");
+        art.append (_("Chart Options…"), "win.chart-options");
         art.append (_("Select Chart Data…"), "win.select-chart-data");
         insert.append_submenu (_("Objects"), art);
         insert.append_submenu (_("Rows and Columns"), lines_menu ());
@@ -241,6 +248,12 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         tools.append (_("Remove Duplicates…"), "win.remove-duplicates");
         tools.append (_("Subtotal…"), "win.subtotal");
         data.append_submenu (_("Data Tools"), tools);
+        var outline = new Menu ();
+        outline.append (_("Group"), "win.group");
+        outline.append (_("Ungroup"), "win.ungroup");
+        outline.append (_("Hide Detail"), "win.hide-detail");
+        outline.append (_("Show Detail"), "win.show-detail");
+        data.append_submenu (_("Outline"), outline);
         menu.append_section (null, data);
 
         var format = new Menu ();
@@ -252,6 +265,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         file.append (_("New from Template…"), "win.new-from-template");
         file.append (_("Save As…"), "win.save-as");
         file.append (_("Export to PDF…"), "win.export-pdf");
+        file.append (_("Page Setup…"), "win.page-setup");
         file.append (_("Print…"), "win.print");
         // Hidden, not just insensitive, without macros: the menu does not grey it out.
         var macros = new MenuItem (_("Run Macro…"), "win.macros");
@@ -561,10 +575,19 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         need_workbook (add ("filter-condition", () => CellDialogs.filter_by (sheet_view, this)));
         need_workbook (add ("filter-by-value", () => filter_by_value ()));
         need_workbook (add ("rename-sheet", () => sheet_tabs.rename (sheet_view.state.sheet)));
-        need_workbook (add ("move-sheet-left", () => sheet_tabs.move (sheet_view.state.sheet, sheet_view.state.sheet - 1)));
-        need_workbook (add ("move-sheet-right", () => sheet_tabs.move (sheet_view.state.sheet, sheet_view.state.sheet + 1)));
+        need_workbook (add ("move-sheet-left", () => {
+            sheet_tabs.move (sheet_view.state.sheet, sheet_view.state.sheet - 1);
+            sheet_view.grab_focus ();
+        }));
+        need_workbook (add ("move-sheet-right", () => {
+            sheet_tabs.move (sheet_view.state.sheet, sheet_view.state.sheet + 1);
+            sheet_view.grab_focus ();
+        }));
         need_workbook (add ("delete-sheet", () => sheet_tabs.remove_sheet.begin (sheet_view.state.sheet)));
-        need_workbook (add ("unhide-sheets", () => sheet_tabs.unhide_all.begin ()));
+        need_workbook (add ("unhide-sheets", () => {
+            sheet_tabs.unhide_all.begin ();
+            sheet_view.grab_focus ();
+        }));
         need_workbook (add ("hide-sheet", () =>
             run_command ("sheet.hide", "{\"sheet\":%d}".printf (sheet_view.state.sheet))));
         need_workbook (add ("select-object", () => {
@@ -597,10 +620,27 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             if (id == 0) {
                 toast (_("Click a chart to select it first."));
             } else {
-                DataDialogs.select_chart_data (sheet_view, this, id);
+                DataDialogs.select_chart_data.begin (sheet_view, this, id);
             }
         }));
-        need_workbook (add ("advanced-filter", () => DataDialogs.advanced_filter (sheet_view, this)));
+        need_workbook (add ("advanced-filter", () => DataDialogs.advanced_filter.begin (sheet_view, this)));
+        need_workbook (add ("chart-options", () => {
+            var id = sheet_view.selected_chart ();
+            if (id == 0) {
+                toast (_("Click a chart to select it first."));
+            } else {
+                ObjectDialogs.chart_options.begin (sheet_view, this, id);
+            }
+        }));
+        need_workbook (add ("comment", () => ObjectDialogs.comment (sheet_view, this)));
+        add_command ("delete-comment", "review.deleteComment");
+        need_workbook (add ("insert-link", () => ObjectDialogs.link (sheet_view, this)));
+        need_workbook (add ("insert-picture", () => ObjectDialogs.picture.begin (sheet_view, this)));
+        need_workbook (add ("page-setup", () => ObjectDialogs.page_setup (sheet_view, this)));
+        add_command ("group", "data.group");
+        add_command ("ungroup", "data.ungroup");
+        add_command ("hide-detail", "data.hideDetail");
+        add_command ("show-detail", "data.showDetail");
         need_workbook (add ("delete-word-art", () => {
             if (sheet_view.selected_word_art () == 0) {
                 toast (_("Click a WordArt to select it first."));
@@ -1160,6 +1200,8 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         grid.shortcut (_("Format Cells"), null, "<Control>1");
         grid.shortcut (_("Insert Chart"), null, "<Alt>F1");
         grid.shortcut (_("New Sheet"), null, "<Shift>F11");
+        grid.shortcut (_("New Comment"), null, "<Shift>F2");
+        grid.shortcut (_("Insert Link"), null, "<Control>k");
         grid.shortcut (_("Select Row"), null, "<Shift>space");
         grid.shortcut (_("Select Column"), null, "<Control>space");
         grid.shortcut (_("Run Macro…"), "win.macros", null);

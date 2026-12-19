@@ -56,6 +56,8 @@ public class Cellmere.Application : OculusCraft.Application {
         set_accels_for_action ("win.recommended-chart", { "<Alt>F1" });
         set_accels_for_action ("win.insert-sheet", { "<Shift>F11" });
         set_accels_for_action ("win.format-cells::all", { "<Control>1" });
+        set_accels_for_action ("win.comment", { "<Shift>F2" });
+        set_accels_for_action ("win.insert-link", { "<Control>k" });
         set_accels_for_action ("win.filter", { "<Control><Shift>l" });
         set_accels_for_action ("win.select-object", { "<Control><Alt>5" });
     }

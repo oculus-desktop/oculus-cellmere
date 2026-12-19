@@ -346,3 +346,26 @@ fn a_built_in_sample_shows_its_totals_and_is_not_an_edit() {
     b.new_workbook(Some("sales")).unwrap();
     assert_eq!(b.state()["dirty"], false);
 }
+
+#[test]
+fn comments_pictures_charts_and_the_list_around_a_cell_can_be_read() {
+    let mut b = bench();
+    for (cell, input) in [("A1", "n"), ("B1", "v"), ("A2", "a"), ("B2", "2")] {
+        set(&mut b, cell, input);
+    }
+    b.run("selection.set", json!({"range": "A1"})).unwrap();
+    assert_eq!(b.run("cm.region", json!({})).unwrap(), json!("A1:B2"));
+    b.run("review.newComment", json!({"text": "check this", "author": ""})).unwrap();
+    assert_eq!(shown(&mut b, 0, 0).unwrap()["note"], "check this");
+    b.run("selection.set", json!({"range": "A1:B2"})).unwrap();
+    b.run("insert.chart", json!({"type": "column"})).unwrap();
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 20, 10]]})).unwrap();
+    let info = b.run("cm.chartInfo", json!({"id": v["charts"][0]["id"]})).unwrap();
+    assert_eq!(info["range"], "Sheet1!A1:B2");
+    // A one-pixel PNG.
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpVgwAAAABJRU5ErkJggg==";
+    b.run("insert.picture", json!({"base64": png})).unwrap();
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 20, 10]]})).unwrap();
+    let data = b.run("cm.picture", json!({"id": v["pictures"][0]["id"]})).unwrap();
+    assert_eq!(data["data"], png);
+}

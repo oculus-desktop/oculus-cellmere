@@ -8,6 +8,7 @@
 
 pub mod filter;
 pub mod macros;
+pub mod objects;
 pub mod region;
 pub mod save;
 pub mod session;

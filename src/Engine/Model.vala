@@ -184,6 +184,8 @@ namespace Cellmere.Engine {
         public int icon = -1;
         public int icons = 0;
         public bool comment;
+        /** The comment and its replies, to show over the cell. */
+        public string note = "";
         public bool link;
         /** A header cell with a filter button, and whether its column is filtering. */
         public bool has_filter;
@@ -207,6 +209,9 @@ namespace Cellmere.Engine {
     }
 
     public class Chart : Placed {
+    }
+
+    public class Picture : Placed {
     }
 
     /** A shape that runs a macro when clicked. */
@@ -249,6 +254,7 @@ namespace Cellmere.Engine {
         public HashTable<int64?, Cell> cells = new HashTable<int64?, Cell> (int64_hash, int64_equal);
         public Range[] merges = {};
         public Chart[] charts = {};
+        public Picture[] pictures = {};
         public Button[] buttons = {};
         public WordArt[] word_art = {};
         public Sparkline[] sparklines = {};
@@ -286,6 +292,7 @@ namespace Cellmere.Engine {
                     cell.icons = (int) icon.get_int_element (2);
                 }
                 cell.comment = c.has_member ("comment");
+                cell.note = c.get_string_member_with_default ("note", "");
                 cell.link = c.has_member ("link");
                 cell.has_filter = c.has_member ("filter");
                 cell.filtered = c.get_boolean_member_with_default ("filter", false);
@@ -316,6 +323,20 @@ namespace Cellmere.Engine {
                 };
             });
             charts = found;
+            Picture[] shown = {};
+            o.get_array_member ("pictures").foreach_element ((a, i, element) => {
+                var c = element.get_object ();
+                shown += new Picture () {
+                    id = (uint32) c.get_int_member ("id"),
+                    row = (int) c.get_int_member ("r"),
+                    col = (int) c.get_int_member ("c"),
+                    dx = c.get_double_member ("dx"),
+                    dy = c.get_double_member ("dy"),
+                    width = c.get_double_member ("w"),
+                    height = c.get_double_member ("h")
+                };
+            });
+            pictures = shown;
             Button[] pressable = {};
             o.get_array_member ("buttons").foreach_element ((a, i, element) => {
                 var c = element.get_object ();
