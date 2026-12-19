@@ -58,7 +58,13 @@ pub fn axis(bench: &mut Workbench, sheet: usize, columns: bool) -> Result<Value,
         })
         .collect();
     let used = sh.used_range().map(|r| if columns { r.end.col } else { r.end.row });
-    Ok(json!({"count": count, "default": default, "lines": lines, "used": used}))
+    let outline: Vec<Value> = map
+        .iter()
+        .filter(|(_, info)| sh.show_outline_symbols && (info.outline > 0 || info.collapsed))
+        .map(|(&i, info)| json!([i, info.outline, info.collapsed]))
+        .collect();
+    let below = if columns { sh.summary_right } else { sh.summary_below };
+    Ok(json!({"count": count, "default": default, "lines": lines, "used": used, "outline": outline, "below": below}))
 }
 
 /// The look of one cell after table styles and conditional formats.

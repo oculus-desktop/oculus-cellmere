@@ -52,6 +52,7 @@ app_sources = files(
     'src/Widgets/DataDialogs.vala',
     'src/Widgets/CellDialogs.vala',
     'src/Widgets/ObjectDialogs.vala',
+    'src/Widgets/PrintPreview.vala',
     'src/Widgets/WordArtDialog.vala',
     'src/Widgets/Refs.vala',
     'src/Widgets/SheetTabs.vala',

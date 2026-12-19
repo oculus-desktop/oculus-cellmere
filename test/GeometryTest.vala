@@ -20,6 +20,21 @@ void test_axis () {
     assert (a.at (-5) == 0);
 }
 
+void test_outline_groups () {
+    var a = new Cellmere.Axis (100, 20);
+    // Two subtotalled groups inside the grand total's group, as Data > Subtotal makes them.
+    int[] levels = { 2, 2, 1, 2, 1 };
+    for (int i = 0; i < levels.length; i++) {
+        a.add_outline (i + 1, levels[i], false);
+    }
+    a.add_outline (6, 0, true);
+    var g = a.groups ();
+    assert (a.levels == 2 && g.length == 3);
+    assert (g[0].first == 1 && g[0].last == 5 && g[0].summary == 6 && g[0].collapsed);
+    assert (g[1].first == 1 && g[1].last == 2 && g[1].summary == 3 && !g[1].collapsed);
+    assert (g[2].first == 4 && g[2].last == 4 && g[2].summary == 5);
+}
+
 void test_references () {
     assert (Cellmere.Refs.column_name (0) == "A");
     assert (Cellmere.Refs.column_name (26) == "AA");
@@ -51,6 +66,7 @@ void test_function_prefix () {
 int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/geometry/axis", test_axis);
+    Test.add_func ("/geometry/outline-groups", test_outline_groups);
     Test.add_func ("/geometry/references", test_references);
     Test.add_func ("/geometry/pointing", test_pointing);
     Test.add_func ("/geometry/function-prefix", test_function_prefix);

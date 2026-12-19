@@ -273,6 +273,7 @@ private async void drive (Cellmere.Application app) {
     yield filter_drop_down (app);
     yield frozen_column (app);
     yield annoyances (app);
+    yield outline_and_preview (app);
     yield popovers (app);
     yield usability (app);
     yield objects_by_keyboard (app);
@@ -841,6 +842,44 @@ int main (string[] args) {
     }));
     var status = app.run ({ args[0] });
     return status == 0 && done ? 0 : 1;
+}
+
+// Subtotals get an outline and wide enough labels; the sheet can be previewed; dialogs show what is set.
+private async void outline_and_preview (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    string[] cells = { "A1", "State", "B1", "Count", "A2", "Connecticut", "B2", "1", "A3", "Connecticut", "B3", "2",
+                       "A4", "Massachusetts", "B4", "3" };
+    for (int i = 0; i < cells.length; i += 2) {
+        yield sheet.run ("cell.set", "{\"cell\":\"%s\",\"input\":\"%s\"}".printf (cells[i], cells[i + 1]));
+    }
+    yield sheet.run ("data.subtotal", "{\"range\":\"A1:B4\",\"groupBy\":\"A\",\"columns\":[\"B\"]}");
+    var narrow = sheet.column_width (0);
+    yield sheet.widen_to_fit (0, 0, 8);
+    assert (sheet.column_width (0) > narrow);
+    yield settle (500);
+    screenshot (window, "outline");
+    yield sheet.run ("data.showLevels", "{\"rows\":2}");
+    yield settle (500);
+    assert (sheet.row_height (1) == 0);
+    screenshot (window, "outline-collapsed");
+
+    var preview = yield Cellmere.PrintPreview.open (sheet, window);
+    yield settle (700);
+    assert (preview.pages >= 1 && preview.page == 0);
+    screenshot (preview, "print-preview");
+    preview.close ();
+
+    yield sheet.run ("pageLayout.orientation", "{\"orientation\":\"landscape\"}");
+    window.lookup_action ("page-setup").activate (null);
+    yield settle (700);
+    var setup = top_dialog ();
+    screenshot (setup, "page-setup-current");
+    setup.destroy ();
+    window.force_close ();
 }
 
 // F4 cycles a reference; typed date, currency and autofit; a General number is rounded, not hidden.

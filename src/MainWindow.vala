@@ -266,6 +266,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         file.append (_("Save As…"), "win.save-as");
         file.append (_("Export to PDF…"), "win.export-pdf");
         file.append (_("Page Setup…"), "win.page-setup");
+        file.append (_("Print Preview"), "win.print-preview");
         file.append (_("Print…"), "win.print");
         // Hidden, not just insensitive, without macros: the menu does not grey it out.
         var macros = new MenuItem (_("Run Macro…"), "win.macros");
@@ -504,6 +505,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         need_workbook (add ("save-as", () => save_as.begin ()));
         need_workbook (add ("export-pdf", () => export_pdf.begin ()));
         need_workbook (add ("print", () => print_document.begin ()));
+        need_workbook (add ("print-preview", () => preview_print.begin ()));
         add ("macros", () => macro_bar.choose.begin (this)).set_enabled (false);
 
         need_workbook (add ("undo", () => {
@@ -636,7 +638,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         add_command ("delete-comment", "review.deleteComment");
         need_workbook (add ("insert-link", () => ObjectDialogs.link (sheet_view, this)));
         need_workbook (add ("insert-picture", () => ObjectDialogs.picture.begin (sheet_view, this)));
-        need_workbook (add ("page-setup", () => ObjectDialogs.page_setup (sheet_view, this)));
+        need_workbook (add ("page-setup", () => ObjectDialogs.page_setup.begin (sheet_view, this)));
         add_command ("group", "data.group");
         add_command ("ungroup", "data.ungroup");
         add_command ("hide-detail", "data.hideDetail");
@@ -887,6 +889,14 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             debug ("Autosave failed: %s", result.error);
         }
         return result.ok;
+    }
+
+    private async void preview_print () {
+        try {
+            yield PrintPreview.open (sheet_view, this);
+        } catch (Error e) {
+            toast (_("Could not show the preview: %s").printf (e.message));
+        }
     }
 
     protected override async string? engine_export_pdf (string path) {
@@ -1178,6 +1188,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         grid.shortcut (_("Save"), "win.save", null);
         grid.shortcut (_("Save As…"), "win.save-as", null);
         grid.shortcut (_("Print…"), "win.print", null);
+        grid.shortcut (_("Print Preview"), "win.print-preview", null);
         grid.shortcut (_("Quit"), "app.quit", null);
         grid.section (_("Editing"));
         grid.shortcut (_("Edit Cell"), null, "F2");

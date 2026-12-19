@@ -286,8 +286,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                        : column_edge (x, y) >= 0 ? "col-resize" : row_edge (x, y) >= 0 ? "row-resize"
                        : on_fill_handle (x, y) ? "crosshair" : null);
             set_cursor_from_name (name);
-            hover (state.is_open && y < header_height () && x >= header_width () ? column_at (x) : -1,
-                   state.is_open && x < header_width () && y >= header_height () ? row_at (y) : -1);
+            hover (state.is_open && y >= column_gutter () && y < header_height () && x >= header_width ()
+                       ? column_at (x) : -1,
+                   state.is_open && x >= row_gutter () && x < header_width () && y >= header_height ()
+                       ? row_at (y) : -1);
         });
         motion.leave.connect (() => hover (-1, -1));
         add_controller (motion);
@@ -354,8 +356,16 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         get { return state.zoom / 100.0; }
     }
 
-    private double header_width () { return Math.round (HEADER_WIDTH * zoom_factor); }
-    private double header_height () { return Math.round (HEADER_HEIGHT * zoom_factor); }
+    // The outline's +/- buttons sit left of the row headings and above the column headings.
+    private const int OUTLINE_STEP = 14;
+    private double row_gutter () {
+        return rows.levels > 0 ? Math.round ((rows.levels + 1) * OUTLINE_STEP * zoom_factor) : 0;
+    }
+    private double column_gutter () {
+        return columns.levels > 0 ? Math.round ((columns.levels + 1) * OUTLINE_STEP * zoom_factor) : 0;
+    }
+    private double header_width () { return Math.round (HEADER_WIDTH * zoom_factor) + row_gutter (); }
+    private double header_height () { return Math.round (HEADER_HEIGHT * zoom_factor) + column_gutter (); }
 
     private double column_x (int col) {
         var x = header_width () + columns.start (col) * zoom_factor;
@@ -382,7 +392,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private int column_edge (double x, double y) {
-        if (y > header_height () || x < header_width ()) {
+        if (y > header_height () || y < column_gutter () || x < header_width ()) {
             return -1;
         }
         var col = column_at (x);
@@ -393,7 +403,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private int row_edge (double x, double y) {
-        if (x > header_width () || y < header_height ()) {
+        if (x > header_width () || x < row_gutter () || y < header_height ()) {
             return -1;
         }
         var row = row_at (y);
@@ -778,6 +788,16 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 var name = Refs.column_name (col);
                 yield run ("home.columnWidth", "{\"cols\":\"%s:%s\",\"width\":%d}".printf (name, name, needed.lookup (col)));
             }
+        }
+    }
+
+    /** Widens a column until what rows `r0` to `r1` show in it fits; never narrows it. */
+    public async void widen_to_fit (int column, int r0, int r1) {
+        var range = Engine.Range () { r0 = r0, c0 = column, r1 = r1, c1 = column };
+        var needed = yield overflowing (state.sheet, range, true);
+        if (needed.contains (column) && needed.lookup (column) > columns.size (column)) {
+            var name = Refs.column_name (column);
+            yield run ("home.columnWidth", "{\"cols\":\"%s:%s\",\"width\":%d}".printf (name, name, needed.lookup (column)));
         }
     }
 
@@ -1665,6 +1685,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
     private void on_pressed (Gtk.GestureClick gesture, int presses, double x, double y) {
         if (!state.is_open || state.macro_running) {
+            return;
+        }
+        if (x < row_gutter () || y < column_gutter ()) {
+            outline_press (x, y);
             return;
         }
         var button = button_at (x, y);
@@ -3046,6 +3070,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var height = get_height ();
         var hw = header_width ();
         var hh = header_height ();
+        var rg = row_gutter ();
+        var cg = column_gutter ();
         var text = get_color ();
         var back = text;
         back.alpha = 0.06f;
@@ -3077,9 +3103,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     continue;
                 }
                 if (c == hover_col) {
-                    fill (snapshot, hovered, x, 0, w, hh);
+                    fill (snapshot, hovered, x, cg, w, hh - cg);
                 }
-                header_cell (snapshot, layout, Refs.column_name (c), x, 0, w, hh, text, line, marked, is_selected (c, false));
+                header_cell (snapshot, layout, Refs.column_name (c), x, cg, w, hh - cg, text, line, marked,
+                             is_selected (c, false));
                 // A double line where columns are hidden.
                 if (c + 1 < columns.count && columns.size (c + 1) <= 0) {
                     fill (snapshot, accent (), x + w - 3, 0, 1, hh);
@@ -3102,12 +3129,13 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     continue;
                 }
                 if (r == hover_row) {
-                    fill (snapshot, hovered, 0, y, hw, h);
+                    fill (snapshot, hovered, rg, y, hw - rg, h);
                 }
-                header_cell (snapshot, layout, (r + 1).to_string (), 0, y, hw, h, text, line, marked, is_selected (r, true));
+                header_cell (snapshot, layout, (r + 1).to_string (), rg, y, hw - rg, h, text, line, marked,
+                             is_selected (r, true));
                 if (r + 1 < rows.count && rows.size (r + 1) <= 0) {
-                    fill (snapshot, accent (), 0, y + h - 3, hw, 1);
-                    fill (snapshot, accent (), 0, y + h, hw, 1);
+                    fill (snapshot, accent (), rg, y + h - 3, hw - rg, 1);
+                    fill (snapshot, accent (), rg, y + h, hw - rg, 1);
                 }
             }
             snapshot.pop ();
@@ -3115,6 +3143,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         snapshot.pop ();
         fill (snapshot, line, 0, hh - 1, width, 1);
         fill (snapshot, line, hw - 1, 0, 1, height);
+        draw_outline (snapshot, layout, true);
+        draw_outline (snapshot, layout, false);
 
         if (resize_col >= 0) {
             fill (snapshot, accent (), column_x (resize_col) + resize_size * zoom_factor - 1, 0, 1, height);
@@ -3131,6 +3161,126 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             }
         }
         return false;
+    }
+
+    // Where a group's +/- button is: in the gutter of its level, beside its summary line.
+    private bool outline_button (Axis.Group group, bool is_row, out double x, out double y) {
+        x = y = 0;
+        var axis = is_row ? rows : columns;
+        if (group.summary < 0 || group.summary >= axis.count || axis.size (group.summary) <= 0) {
+            return false;
+        }
+        var across = (group.level - 0.5) * OUTLINE_STEP * zoom_factor;
+        var along = (is_row ? row_y (group.summary) : column_x (group.summary))
+                    + axis.size (group.summary) * zoom_factor / 2;
+        var frozen = group.summary < (is_row ? state.freeze_rows : state.freeze_cols);
+        var from = frozen ? (is_row ? header_height () : header_width ()) : (is_row ? split_y () : split_x ());
+        x = is_row ? across : along;
+        y = is_row ? along : across;
+        return along >= from && along < (is_row ? get_height () : get_width ());
+    }
+
+    // The centre of the button that shows the outline down to `level`.
+    private void level_button (int level, bool is_row, out double x, out double y) {
+        var across = (level - 0.5) * OUTLINE_STEP * zoom_factor;
+        var along = is_row ? (column_gutter () + header_height ()) / 2 : (row_gutter () + header_width ()) / 2;
+        x = is_row ? across : along;
+        y = is_row ? along : across;
+    }
+
+    private void draw_outline (Gtk.Snapshot snapshot, Pango.Layout layout, bool is_row) {
+        var axis = is_row ? rows : columns;
+        if (axis.levels == 0) {
+            return;
+        }
+        var text = get_color ();
+        var mark = text;
+        mark.alpha = 0.6f;
+        for (int level = 1; level <= axis.levels + 1; level++) {
+            double x, y;
+            level_button (level, is_row, out x, out y);
+            boxed (snapshot, layout, level.to_string (), x, y, text, mark);
+        }
+        double gutter = is_row ? row_gutter () : column_gutter ();
+        double start = is_row ? header_height () : header_width ();
+        double end = is_row ? get_height () : get_width ();
+        snapshot.push_clip (is_row
+            ? Graphene.Rect ().init (0, (float) start, (float) gutter, (float) double.max (end - start, 0))
+            : Graphene.Rect ().init ((float) start, 0, (float) double.max (end - start, 0), (float) gutter));
+        foreach (var group in axis.groups ()) {
+            // The bracket beside the detail lines, unless they are folded away.
+            var from = is_row ? row_y (group.first) : column_x (group.first);
+            var to = (is_row ? row_y (group.last) : column_x (group.last)) + axis.size (group.last) * zoom_factor;
+            var frozen = group.first < (is_row ? state.freeze_rows : state.freeze_cols);
+            if (!frozen) {
+                from = double.max (from, is_row ? split_y () : split_x ());
+            }
+            var across = (group.level - 0.5) * OUTLINE_STEP * zoom_factor;
+            if (!group.collapsed && to > from) {
+                var tick = 4 * zoom_factor;
+                var cap = axis.summary_after ? from : to - 1;
+                fill (snapshot, mark, is_row ? across : from, is_row ? from : across,
+                      is_row ? 1 : to - from, is_row ? to - from : 1);
+                fill (snapshot, mark, is_row ? across : cap, is_row ? cap : across,
+                      is_row ? tick : 1, is_row ? 1 : tick);
+            }
+            double x, y;
+            if (outline_button (group, is_row, out x, out y)) {
+                boxed (snapshot, layout, group.collapsed ? "+" : "−", x, y, text, mark);
+            }
+        }
+        snapshot.pop ();
+    }
+
+    private void boxed (Gtk.Snapshot snapshot, Pango.Layout layout, string label, double x, double y, Gdk.RGBA text,
+                        Gdk.RGBA border) {
+        var half = Math.round (5.5 * zoom_factor);
+        var left = Math.round (x - half);
+        var top = Math.round (y - half);
+        fill (snapshot, rgba (null, "#ffffff"), left, top, 2 * half, 2 * half);
+        outline (snapshot, border, Graphene.Rect ().init ((float) left, (float) top, (float) (2 * half),
+                                                          (float) (2 * half)), 1);
+        layout.set_text (label, -1);
+        int tw, th;
+        layout.get_pixel_size (out tw, out th);
+        snapshot.save ();
+        snapshot.translate (Graphene.Point ().init ((float) Math.round (x - tw / 2.0), (float) Math.round (y - th / 2.0)));
+        snapshot.append_layout (layout, rgba (null, "#000000"));
+        snapshot.restore ();
+    }
+
+    // A click in the outline gutters: a level number, or a group's +/- button.
+    private void outline_press (double x, double y) {
+        if (editing) {
+            return;
+        }
+        grab_focus ();
+        var reach = OUTLINE_STEP * zoom_factor / 2;
+        foreach (var is_row in new bool[] { true, false }) {
+            var axis = is_row ? rows : columns;
+            if (axis.levels == 0) {
+                continue;
+            }
+            var key = is_row ? "rows" : "cols";
+            double bx, by;
+            for (int level = 1; level <= axis.levels + 1; level++) {
+                level_button (level, is_row, out bx, out by);
+                if ((x - bx).abs () <= reach && (y - by).abs () <= reach) {
+                    run.begin ("data.showLevels", "{\"%s\":%d}".printf (key, level));
+                    return;
+                }
+            }
+            foreach (var group in axis.groups ()) {
+                if (outline_button (group, is_row, out bx, out by)
+                    && (x - bx).abs () <= reach && (y - by).abs () <= reach) {
+                    var lines = is_row ? "%d:%d".printf (group.first + 1, group.last + 1)
+                        : "%s:%s".printf (Refs.column_name (group.first), Refs.column_name (group.last));
+                    run.begin (group.collapsed ? "data.showDetail" : "data.hideDetail",
+                               "{\"%s\":\"%s\",\"level\":%d}".printf (key, lines, group.level));
+                    return;
+                }
+            }
+        }
     }
 
     private static void header_cell (Gtk.Snapshot snapshot, Pango.Layout layout, string label, double x, double y,

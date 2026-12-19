@@ -7,6 +7,15 @@
 // of a million rows costs nothing; lookups are binary searches. Follows GridCraft's LineIndex.
 // Pure arithmetic, unit tested without a display.
 public class Cellmere.Axis : Object {
+    /** An outline group: its detail lines and the line that carries its +/- button. */
+    public struct Group {
+        public int first;
+        public int last;
+        public int level;
+        public int summary;
+        public bool collapsed;
+    }
+
     public int count { get; private set; }
     public double default_size { get; private set; }
     /** Last line with content, or -1. */
@@ -15,6 +24,15 @@ public class Cellmere.Axis : Object {
     private int[] index = {};
     private double[] starts = {};
     private double[] sizes = {};
+
+    private int[] outlined = {};
+    private int[] depths = {};
+    private bool[] marks = {};
+
+    /** Whether summary rows sit below their detail (columns: right of it). */
+    public bool summary_after { get; set; default = true; }
+    /** The deepest outline level, 0 without an outline. */
+    public int levels { get; private set; }
 
     /** `lines` must be added in increasing order. */
     public Axis (int count, double default_size) {
@@ -27,6 +45,47 @@ public class Cellmere.Axis : Object {
         index += line;
         starts += at;
         sizes += double.max (size, 0);
+    }
+
+    /** The outline level and collapsed mark of a line, added in increasing order. */
+    public void add_outline (int line, int level, bool collapsed) {
+        outlined += line;
+        depths += level;
+        marks += collapsed;
+        levels = int.max (levels, level);
+    }
+
+    private bool is_collapsed (int line) {
+        for (int i = 0; i < outlined.length; i++) {
+            if (outlined[i] == line) {
+                return marks[i];
+            }
+        }
+        return false;
+    }
+
+    /** Every group: the runs of adjacent lines at each level or deeper. */
+    public Group[] groups () {
+        Group[] found = {};
+        for (int level = 1; level <= levels; level++) {
+            int first = -1, last = -1;
+            for (int i = 0; i <= outlined.length; i++) {
+                var inside = i < outlined.length && depths[i] >= level;
+                if (first >= 0 && (!inside || outlined[i] != last + 1)) {
+                    var summary = summary_after ? last + 1 : first - 1;
+                    found += Group () { first = first, last = last, level = level, summary = summary,
+                                        collapsed = is_collapsed (summary) };
+                    first = -1;
+                }
+                if (inside) {
+                    if (first < 0) {
+                        first = outlined[i];
+                    }
+                    last = outlined[i];
+                }
+            }
+        }
+        return found;
     }
 
     // The last stored entry at or before `line`, or -1.
@@ -93,6 +152,12 @@ public class Cellmere.Axis : Object {
         o.get_array_member ("lines").foreach_element ((a, i, element) => {
             var pair = element.get_array ();
             axis.add ((int) pair.get_int_element (0), pair.get_double_element (1));
+        });
+        axis.summary_after = o.get_boolean_member ("below");
+        o.get_array_member ("outline").foreach_element ((a, i, element) => {
+            var entry = element.get_array ();
+            axis.add_outline ((int) entry.get_int_element (0), (int) entry.get_int_element (1),
+                              entry.get_boolean_element (2));
         });
         axis.used = o.get_null_member ("used") ? -1 : (int) o.get_int_member ("used");
         return axis;

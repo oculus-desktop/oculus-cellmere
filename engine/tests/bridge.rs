@@ -369,3 +369,42 @@ fn comments_pictures_charts_and_the_list_around_a_cell_can_be_read() {
     let data = b.run("cm.picture", json!({"id": v["pictures"][0]["id"]})).unwrap();
     assert_eq!(data["data"], png);
 }
+
+#[test]
+fn the_dialogs_read_the_current_page_setup_and_chart_look() {
+    let mut b = bench();
+    for (cell, input) in [("A1", "n"), ("B1", "v"), ("A2", "a"), ("B2", "2")] {
+        set(&mut b, cell, input);
+    }
+    let setup = b.run("cm.pageSetup", json!({})).unwrap();
+    assert_eq!((setup["orientation"].clone(), setup["margins"].clone()), (json!("portrait"), json!("normal")));
+    b.run("pageLayout.orientation", json!({"orientation": "landscape"})).unwrap();
+    b.run("pageLayout.margins", json!({"preset": "narrow"})).unwrap();
+    b.run("pageLayout.scaleToFit", json!({"width": 1, "height": 0})).unwrap();
+    b.run("pageLayout.headerFooter", json!({"header": "&CBudget"})).unwrap();
+    let setup = b.run("cm.pageSetup", json!({})).unwrap();
+    assert_eq!(setup["orientation"], "landscape");
+    assert_eq!(setup["margins"], "narrow");
+    assert_eq!(setup["fitColumns"], true);
+    assert_eq!(setup["header"], "&CBudget");
+
+    b.run("selection.set", json!({"range": "A1:B2"})).unwrap();
+    b.run("insert.chart", json!({"type": "line"})).unwrap();
+    let v = view::viewport(&mut b, &json!({"panes": [[0, 0, 20, 10]]})).unwrap();
+    let id = v["charts"][0]["id"].clone();
+    b.run("chart.set", json!({"chart": id, "legend": "top", "xTitle": "Year"})).unwrap();
+    let info = b.run("cm.chartInfo", json!({"id": id})).unwrap();
+    assert_eq!((info["type"].clone(), info["legend"].clone(), info["xTitle"].clone()), (json!("line"), json!("top"), json!("Year")));
+}
+
+#[test]
+fn the_axis_reports_the_outline_and_what_is_collapsed() {
+    let mut b = bench();
+    b.run("data.group", json!({"rows": "2:4"})).unwrap();
+    let axis = view::axis(&mut b, 0, false).unwrap();
+    assert_eq!(axis["outline"], json!([[1, 1, false], [2, 1, false], [3, 1, false]]));
+    assert_eq!(axis["below"], true);
+    b.run("data.hideDetail", json!({"rows": "2:4", "level": 1})).unwrap();
+    let axis = view::axis(&mut b, 0, false).unwrap();
+    assert_eq!(axis["outline"].as_array().unwrap().last().unwrap(), &json!([4, 0, true]));
+}

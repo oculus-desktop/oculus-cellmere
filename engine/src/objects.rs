@@ -1,8 +1,9 @@
 //! What the dialogs for objects on a sheet need to read: the list around the active cell, a
-//! chart's current title and data, and a picture's bytes.
+//! chart's current look and data, how the sheet prints, and a picture's bytes.
 
 use gridcraft_engine::DocState;
 use gridcraft_engine::core::{CellRef, RangeRef};
+use gridcraft_engine::model::{ChartKind, LegendPos, Orientation};
 use gridcraft_engine::selection::current_region;
 use serde_json::{Value, json};
 
@@ -36,7 +37,58 @@ pub fn chart(doc: &DocState, id: u64) -> Result<Value, String> {
         });
     }
     let range = bounds.map(|(on, all)| format!("{on}!{}", all.a1()));
-    Ok(json!({"title": chart.title, "range": range}))
+    Ok(json!({"title": chart.title, "range": range, "type": family(chart.kind), "legend": legend(chart.legend),
+             "xTitle": chart.x_title, "yTitle": chart.y_title}))
+}
+
+/// The `chart.set` type name a chart belongs to, or null for kinds the interface does not offer.
+fn family(kind: ChartKind) -> Option<&'static str> {
+    use ChartKind::*;
+    Some(match kind {
+        ColumnClustered | ColumnStacked | ColumnStacked100 => "column",
+        BarClustered | BarStacked | BarStacked100 => "bar",
+        Line | LineMarkers | LineStacked | LineStacked100 | LineStacked100Markers => "line",
+        Area | AreaStacked | AreaStacked100 => "area",
+        Pie => "pie",
+        Doughnut => "doughnut",
+        Scatter | ScatterLines => "scatter",
+        _ => return None,
+    })
+}
+
+fn legend(at: LegendPos) -> &'static str {
+    match at {
+        LegendPos::None => "none",
+        LegendPos::Bottom => "bottom",
+        LegendPos::Top => "top",
+        LegendPos::Left => "left",
+        LegendPos::Right => "right",
+    }
+}
+
+/// How the active sheet prints, as the Page Setup dialog shows it. `margins` is a preset name or
+/// "custom"; `header` and `footer` are Excel's header codes.
+pub fn page_setup(doc: &DocState) -> Value {
+    let Some(sheet) = doc.wb.active() else { return Value::Null };
+    let print = &sheet.print;
+    let presets: [(&str, [f32; 6]); 3] = [
+        ("normal", [0.7, 0.7, 0.75, 0.75, 0.3, 0.3]),
+        ("wide", [1.0, 1.0, 1.0, 1.0, 0.5, 0.5]),
+        ("narrow", [0.25, 0.25, 0.75, 0.75, 0.3, 0.3]),
+    ];
+    let margins = presets
+        .iter()
+        .find(|(_, m)| m.iter().zip(print.margins).all(|(a, b)| (a - b).abs() < 0.005))
+        .map_or("custom", |(name, _)| *name);
+    json!({
+        "orientation": if print.orientation == Orientation::Landscape { "landscape" } else { "portrait" },
+        "margins": margins,
+        "fitColumns": print.fit_to.is_some_and(|(wide, _)| wide == 1),
+        "gridlines": print.gridlines,
+        "headings": print.headings,
+        "header": print.header,
+        "footer": print.footer,
+    })
 }
 
 /// `{data}`: the encoded bytes of a picture on the active sheet, in base64.

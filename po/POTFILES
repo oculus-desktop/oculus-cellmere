@@ -10,6 +10,7 @@ src/Widgets/StatusBar.vala
 src/Widgets/SortDialog.vala
 src/Widgets/DataDialogs.vala
 src/Widgets/ObjectDialogs.vala
+src/Widgets/PrintPreview.vala
 src/Widgets/WordArtDialog.vala
 data/com.oculusdesktop.cellmere.desktop.in
 data/com.oculusdesktop.cellmere.metainfo.xml.in

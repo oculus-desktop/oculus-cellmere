@@ -116,10 +116,19 @@ namespace Cellmere.DataDialogs {
             b.set_member_name ("columns").begin_array ().add_string_value (Refs.column_name (first + (int) picked_values)).end_array ();
             b.set_member_name ("header").add_boolean_value (with_headers);
             b.end_object ();
-            view.run.begin ("data.subtotal", Json.to_string (b.get_root (), false));
+            add_subtotals.begin (view, Json.to_string (b.get_root (), false), first + (int) picked_group, selection);
         });
         dialog.show_over (parent);
         return true;
+    }
+
+    // The new labels ("East Total") are longer than the group names: widen their column to fit them.
+    private async void add_subtotals (SheetView view, string params_json, int column, Engine.Range list) {
+        var result = yield view.run ("data.subtotal", params_json);
+        if (result.ok) {
+            // At most one label row for each row of the list, and the grand total.
+            yield view.widen_to_fit (column, list.r0, list.r1 + (list.r1 - list.r0) + 2);
+        }
     }
 
     private Gtk.Entry range_entry (string text, string label) {

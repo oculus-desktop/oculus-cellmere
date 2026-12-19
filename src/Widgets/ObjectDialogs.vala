@@ -94,23 +94,35 @@ namespace Cellmere.ObjectDialogs {
     /** Chart Design: the chart's title, type, legend and axis titles. */
     public async void chart_options (SheetView view, Gtk.Widget parent, uint32 chart) {
         var info = yield view.run ("cm.chartInfo", "{\"id\":%u}".printf (chart));
-        var current = "";
-        if (info.ok && info.value != null) {
-            var o = info.value.get_object ();
-            if (!o.get_null_member ("title")) {
-                current = o.get_string_member ("title");
-            }
+        if (!info.ok || info.value == null) {
+            return;
         }
-        string[] types = { "", "column", "bar", "line", "area", "pie", "doughnut", "scatter" };
-        string[] legends = { "", "none", "bottom", "top", "left", "right" };
+        var o = info.value.get_object ();
+        var current = text_of (o, "title");
+        var current_type = text_of (o, "type");
+        var current_legend = text_of (o, "legend");
+        var current_x = text_of (o, "xTitle");
+        var current_y = text_of (o, "yTitle");
+
+        string[] types = { "column", "bar", "line", "area", "pie", "doughnut", "scatter" };
+        string[] type_names = { _("Column"), _("Bar"), _("Line"), _("Area"), _("Pie"), _("Doughnut"), _("Scatter") };
+        // A kind the list does not offer (radar, combo…) stays as it is unless another is picked.
+        if (current_type == "") {
+            types = { "", "column", "bar", "line", "area", "pie", "doughnut", "scatter" };
+            type_names = { _("Other"), _("Column"), _("Bar"), _("Line"), _("Area"), _("Pie"), _("Doughnut"),
+                           _("Scatter") };
+        }
+        string[] legends = { "none", "bottom", "top", "left", "right" };
         var title = entry (_("Chart title"));
         title.text = current;
-        var type = new Gtk.DropDown.from_strings ({ _("Unchanged"), _("Column"), _("Bar"), _("Line"), _("Area"),
-                                                    _("Pie"), _("Doughnut"), _("Scatter") });
-        var legend = new Gtk.DropDown.from_strings ({ _("Unchanged"), _("None"), _("Bottom"), _("Top"), _("Left"),
-                                                      _("Right") });
+        var type = new Gtk.DropDown.from_strings (type_names);
+        var legend = new Gtk.DropDown.from_strings ({ _("None"), _("Bottom"), _("Top"), _("Left"), _("Right") });
+        type.selected = position (types, current_type);
+        legend.selected = position (legends, current_legend);
         var x_title = entry (_("Horizontal axis title"));
+        x_title.text = current_x;
         var y_title = entry (_("Vertical axis title"));
+        y_title.text = current_y;
         var form = new Form ();
         form.row (_("Title:"), title);
         form.row (_("Type:"), type);
@@ -118,9 +130,9 @@ namespace Cellmere.ObjectDialogs {
         form.row (_("Horizontal axis:"), x_title);
         form.row (_("Vertical axis:"), y_title);
         var named = current;
-        var across = "";
-        var up = "";
-        uint kind = 0, where = 0;
+        var across = current_x;
+        var up = current_y;
+        uint kind = type.selected, where = legend.selected;
         title.changed.connect (() => { named = title.text; });
         x_title.changed.connect (() => { across = x_title.text; });
         y_title.changed.connect (() => { up = y_title.text; });
@@ -133,16 +145,16 @@ namespace Cellmere.ObjectDialogs {
             if (named != current) {
                 b.set_member_name ("title").add_string_value (named);
             }
-            if (kind > 0) {
+            if (types[kind] != current_type) {
                 b.set_member_name ("type").add_string_value (types[kind]);
             }
-            if (where > 0) {
+            if (legends[where] != current_legend) {
                 b.set_member_name ("legend").add_string_value (legends[where]);
             }
-            if (across != "") {
+            if (across != current_x) {
                 b.set_member_name ("xTitle").add_string_value (across);
             }
-            if (up != "") {
+            if (up != current_y) {
                 b.set_member_name ("yTitle").add_string_value (up);
             }
             b.end_object ();
@@ -153,18 +165,83 @@ namespace Cellmere.ObjectDialogs {
         title.grab_focus ();
     }
 
-    /** Page Layout: how the sheet prints and exports. Only what is changed here is applied. */
-    public void page_setup (SheetView view, Gtk.Widget parent) {
-        string[] orientations = { "", "portrait", "landscape" };
-        string[] margins = { "", "normal", "wide", "narrow" };
-        var orientation = new Gtk.DropDown.from_strings ({ _("Unchanged"), _("Portrait"), _("Landscape") });
-        var margin = new Gtk.DropDown.from_strings ({ _("Unchanged"), _("Normal"), _("Wide"), _("Narrow") });
-        var fit = new Gtk.CheckButton.with_label (_("Fit all columns on one page"));
-        var gridlines = new Gtk.CheckButton.with_label (_("Print gridlines"));
-        var headings = new Gtk.CheckButton.with_label (_("Print row and column headings"));
+    private static string text_of (Json.Object o, string member) {
+        return o.has_member (member) && !o.get_null_member (member) ? o.get_string_member (member) : "";
+    }
+
+    private static uint position (string[] values, string value) {
+        for (uint i = 0; i < values.length; i++) {
+            if (values[i] == value) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    // Plain centred text of a header or footer, or null if it holds other sections or field codes.
+    private static string? centered (string codes) {
+        if (codes == "") {
+            return "";
+        }
+        if (!codes.has_prefix ("&C") || codes.substring (2).replace ("&&", "").contains ("&")) {
+            return null;
+        }
+        return codes.substring (2).replace ("&&", "&");
+    }
+
+    private const string PAGE_NUMBERS = "Page &P of &N";
+
+    /** Page Layout: how the sheet prints and exports. It shows the sheet's settings; only changes are applied. */
+    public async void page_setup (SheetView view, Gtk.Widget parent) {
+        var read = yield view.run ("cm.pageSetup");
+        if (!read.ok || read.value == null || read.value.get_node_type () != Json.NodeType.OBJECT) {
+            return;
+        }
+        var o = read.value.get_object ();
+        var turned_now = text_of (o, "orientation");
+        var edged_now = text_of (o, "margins");
+        var fitted_now = o.get_boolean_member ("fitColumns");
+        var lined_now = o.get_boolean_member ("gridlines");
+        var headed_now = o.get_boolean_member ("headings");
+        var header_codes = text_of (o, "header");
+        var footer_codes = text_of (o, "footer");
+
+        var numbered_now = footer_codes.has_suffix (PAGE_NUMBERS);
+        var footer_rest = footer_codes;
+        if (numbered_now) {
+            footer_rest = footer_codes.substring (0, footer_codes.length - PAGE_NUMBERS.length).chomp ();
+            if (footer_rest == "&C") {
+                footer_rest = "";
+            }
+        }
+        // Anything beyond centred text is shown and written back as Excel's codes.
+        var header_plain = centered (header_codes);
+        var footer_plain = centered (footer_rest);
+        var top_now = header_plain ?? header_codes;
+        var bottom_now = footer_plain ?? footer_codes;
+        if (footer_plain == null) {
+            numbered_now = false;
+        }
+
+        string[] orientations = { "portrait", "landscape" };
+        string[] margins = { "normal", "wide", "narrow" };
+        string[] margin_names = { _("Normal"), _("Wide"), _("Narrow") };
+        if (edged_now == "custom") {
+            margins += "custom";
+            margin_names += _("Custom");
+        }
+        var orientation = new Gtk.DropDown.from_strings ({ _("Portrait"), _("Landscape") });
+        var margin = new Gtk.DropDown.from_strings (margin_names);
+        orientation.selected = position (orientations, turned_now);
+        margin.selected = position (margins, edged_now);
+        var fit = new Gtk.CheckButton.with_label (_("Fit all columns on one page")) { active = fitted_now };
+        var gridlines = new Gtk.CheckButton.with_label (_("Print gridlines")) { active = lined_now };
+        var headings = new Gtk.CheckButton.with_label (_("Print row and column headings")) { active = headed_now };
         var header = entry (_("Header"));
+        header.text = top_now;
         var footer = entry (_("Footer"));
-        var numbers = new Gtk.CheckButton.with_label (_("Page numbers in the footer"));
+        footer.text = bottom_now;
+        var numbers = new Gtk.CheckButton.with_label (_("Page numbers in the footer")) { active = numbered_now };
         var form = new Form ();
         form.section (_("Page"));
         form.row (_("Orientation:"), orientation);
@@ -177,10 +254,10 @@ namespace Cellmere.ObjectDialogs {
         form.row (_("Header:"), header);
         form.row (_("Footer:"), footer);
         form.option (numbers);
-        uint turned = 0, edged = 0;
-        bool fitted = false, lined = false, headed = false, numbered = false;
-        var top = "";
-        var bottom = "";
+        uint turned = orientation.selected, edged = margin.selected;
+        bool fitted = fitted_now, lined = lined_now, headed = headed_now, numbered = numbered_now;
+        var top = top_now;
+        var bottom = bottom_now;
         orientation.notify["selected"].connect (() => { turned = orientation.selected; });
         margin.notify["selected"].connect (() => { edged = margin.selected; });
         fit.toggled.connect (() => { fitted = fit.active; });
@@ -192,32 +269,35 @@ namespace Cellmere.ObjectDialogs {
         var panel = new Panel (_("Page Setup"), form, 420, _("Apply"));
         panel.applied.connect (() => {
             view.grab_focus ();
-            if (turned > 0) {
+            if (orientations[turned] != turned_now) {
                 view.run.begin ("pageLayout.orientation", "{\"orientation\":\"%s\"}".printf (orientations[turned]));
             }
-            if (edged > 0) {
+            if (margins[edged] != edged_now) {
                 view.run.begin ("pageLayout.margins", "{\"preset\":\"%s\"}".printf (margins[edged]));
             }
-            if (fitted) {
-                view.run.begin ("pageLayout.scaleToFit", "{\"width\":1,\"height\":0}");
+            if (fitted != fitted_now) {
+                view.run.begin ("pageLayout.scaleToFit", fitted ? "{\"width\":1,\"height\":0}" : "{\"scale\":100}");
             }
-            if (lined) {
-                view.run.begin ("pageLayout.printGridlines", "{\"on\":true}");
+            if (lined != lined_now) {
+                view.run.begin ("pageLayout.printGridlines", "{\"on\":%s}".printf (lined.to_string ()));
             }
-            if (headed) {
-                view.run.begin ("pageLayout.printHeadings", "{\"on\":true}");
+            if (headed != headed_now) {
+                view.run.begin ("pageLayout.printHeadings", "{\"on\":%s}".printf (headed.to_string ()));
             }
-            if (top != "" || bottom != "" || numbered) {
+            var new_header = top != top_now;
+            var new_footer = bottom != bottom_now || numbered != numbered_now;
+            if (new_header || new_footer) {
                 var b = new Json.Builder ();
                 b.begin_object ();
                 // A single & starts a field code, so a typed one is doubled.
-                if (top != "") {
-                    b.set_member_name ("header").add_string_value ("&C" + top.replace ("&", "&&"));
+                if (new_header) {
+                    var text = header_plain == null ? top : top == "" ? "" : "&C" + top.replace ("&", "&&");
+                    b.set_member_name ("header").add_string_value (text);
                 }
-                if (bottom != "" || numbered) {
-                    var text = "&C" + bottom.replace ("&", "&&");
+                if (new_footer) {
+                    var text = footer_plain == null ? bottom : bottom == "" ? "" : "&C" + bottom.replace ("&", "&&");
                     if (numbered) {
-                        text += (bottom != "" ? "  " : "") + "Page &P of &N";
+                        text = (text == "" ? "&C" : text + "  ") + PAGE_NUMBERS;
                     }
                     b.set_member_name ("footer").add_string_value (text);
                 }
