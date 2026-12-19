@@ -190,6 +190,8 @@ namespace Cellmere.Engine {
         public bool filtered;
         /** Parts of the text with their own font: `[startByte, length, {overrides}]`. */
         public Json.Array? runs;
+        /** The number behind a General cell with decimals, which is rounded to fit its column. */
+        public double? exact;
     }
 
     /** An object placed on the sheet: anchored to a cell, with an offset and a size in points. */
@@ -287,6 +289,9 @@ namespace Cellmere.Engine {
                 cell.link = c.has_member ("link");
                 cell.has_filter = c.has_member ("filter");
                 cell.filtered = c.get_boolean_member_with_default ("filter", false);
+                if (c.has_member ("x")) {
+                    cell.exact = c.get_double_member ("x");
+                }
                 if (c.has_member ("runs")) {
                     cell.runs = c.get_array_member ("runs");
                 }

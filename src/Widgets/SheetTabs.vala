@@ -37,11 +37,14 @@ public class Cellmere.SheetTabs : Gtk.Box {
     public void sync () {
         var state = sheet.state;
         var key = new StringBuilder ();
-        key.append_printf ("%d", state.sheet);
         foreach (var tab in state.tabs) {
             key.append_printf ("\n%s\t%s\t%s", tab.name, tab.shown.to_string (), tab.color ?? "");
         }
         if (key.str == shown) {
+            // The tabs stay, so a double-click that starts on another sheet still reaches its tab.
+            for (var child = tabs.get_first_child (); child != null; child = child.get_next_sibling ()) {
+                ((Gtk.ToggleButton) child).active = child.get_data<int> ("sheet") == state.sheet;
+            }
             return;
         }
         shown = key.str;
@@ -73,7 +76,7 @@ public class Cellmere.SheetTabs : Gtk.Box {
             button.active = true;
             activate_sheet.begin (index);
         });
-        var menu_click = new Gtk.GestureClick () { button = 0 };
+        var menu_click = new Gtk.GestureClick () { button = 0, propagation_phase = Gtk.PropagationPhase.CAPTURE };
         menu_click.pressed.connect ((presses, x, y) => {
             var secondary = menu_click.get_current_button () == Gdk.BUTTON_SECONDARY;
             if (secondary) {
@@ -92,6 +95,19 @@ public class Cellmere.SheetTabs : Gtk.Box {
             return true;
         });
         button.add_controller (keys);
+        // Tabs are reordered by dragging one onto another.
+        var drag = new Gtk.DragSource () { actions = Gdk.DragAction.MOVE };
+        drag.prepare.connect ((x, y) => new Gdk.ContentProvider.for_value (index));
+        button.add_controller (drag);
+        var drop = new Gtk.DropTarget (typeof (int), Gdk.DragAction.MOVE);
+        drop.drop.connect ((value, x, y) => {
+            var from = value.get_int ();
+            if (from != index) {
+                move (from, index);
+            }
+            return true;
+        });
+        button.add_controller (drop);
         button.set_data<int> ("sheet", index);
         return button;
     }
@@ -129,36 +145,22 @@ public class Cellmere.SheetTabs : Gtk.Box {
         }
     }
 
+    // The tab's sheet becomes the active one, which is the sheet the menu's actions work on.
     private void show_menu (Gtk.Widget over, int index) {
-        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-        var popover = new Gtk.Popover () { child = box, has_arrow = false };
-        popover.set_parent (over);
+        activate_sheet.begin (index);
+        var popover = new Gtk.PopoverMenu.from_model (MainWindow.sheet_menu ()) { has_arrow = false };
+        // The tab is rebuilt when its sheet becomes active, so the menu hangs from the row.
+        Graphene.Rect bounds;
+        if (over.compute_bounds (this, out bounds)) {
+            popover.pointing_to = { (int) bounds.origin.x, (int) bounds.origin.y, (int) bounds.size.width, 1 };
+        }
+        popover.set_parent (this);
         popover.closed.connect (() => Idle.add (() => {
             popover.unparent ();
             return Source.REMOVE;
         }));
-        item (box, popover, _("Rename…"), () => rename (index));
-        item (box, popover, _("Move Left"), () => move (index, index - 1));
-        item (box, popover, _("Move Right"), () => move (index, index + 1));
-        item (box, popover, _("Hide"), () => sheet.run.begin ("sheet.hide", "{\"sheet\":%d}".printf (index)));
-        item (box, popover, _("Unhide All"), () => unhide_all.begin ());
-        item (box, popover, _("Delete…"), () => remove_sheet.begin (index));
         popover.popup ();
         popover.present ();
-    }
-
-    private delegate void ItemFunc ();
-
-    private static void item (Gtk.Box box, Gtk.Popover popover, string label, owned ItemFunc run) {
-        var button = new Gtk.Button () {
-            child = new Gtk.Label (label) { xalign = 0 },
-            css_classes = { "flat" }
-        };
-        button.clicked.connect (() => {
-            popover.popdown ();
-            run ();
-        });
-        box.append (button);
     }
 
     public void move (int from, int to) {
@@ -187,6 +189,8 @@ public class Cellmere.SheetTabs : Gtk.Box {
             sheet.run.begin ("sheet.rename", Json.to_string (b.get_root (), false));
         });
         panel.show_over (this);
+        // The name is selected, ready to be typed over.
+        entry.grab_focus ();
     }
 
     public async void remove_sheet (int index) {

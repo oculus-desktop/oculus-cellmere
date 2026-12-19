@@ -31,6 +31,18 @@ namespace Cellmere.SortDialog {
         return col - 1;
     }
 
+    /** The row index of the first cell of an A1 range. */
+    private int first_row (string range) {
+        var text = range.substring (range.last_index_of_char ('!') + 1);
+        var row = 0;
+        for (int i = 0; i < text.length && text[i] != ':'; i++) {
+            if (text[i].isdigit ()) {
+                row = row * 10 + (text[i] - '0');
+            }
+        }
+        return int.max (row - 1, 0);
+    }
+
     /** The number of columns in an A1 range. */
     private int column_count (string range) {
         var colon = range.index_of_char (':');
@@ -51,18 +63,23 @@ namespace Cellmere.SortDialog {
         }
 
         var columns = new Gtk.StringList (null);
-        for (int i = 0; i < count; i++) {
-            columns.append (_("Column %s").printf (Refs.column_name (start + i)));
-        }
         var optional = new Gtk.StringList (null);
-        optional.append (_("(none)"));
-        for (int i = 0; i < count; i++) {
-            optional.append (_("Column %s").printf (Refs.column_name (start + i)));
-        }
-
         var header = new Gtk.CheckButton.with_label (_("My list has headers")) {
             active = request.get_boolean_member_with_default ("header", false)
         };
+        var top = first_row (range);
+        // A column is named by its heading when the list has one.
+        string[] plain = {};
+        string[] headed = {};
+        for (int i = 0; i < count; i++) {
+            var letter = _("Column %s").printf (Refs.column_name (start + i));
+            var title = view.shown_text (top, start + i);
+            plain += letter;
+            headed += title != "" ? title : letter;
+        }
+        columns.splice (0, 0, header.active ? headed : plain);
+        optional.append (_("(none)"));
+        optional.splice (1, 0, header.active ? headed : plain);
         var match_case = new Gtk.CheckButton.with_label (_("Match case"));
 
         var keys = new Gtk.DropDown[LEVELS];
@@ -79,6 +96,18 @@ namespace Cellmere.SortDialog {
             keys[i].update_property (Gtk.AccessibleProperty.LABEL, i == 0 ? _("Sort by column") : _("Then by column"), -1);
             orders[i].update_property (Gtk.AccessibleProperty.LABEL, i == 0 ? _("Sort order") : _("Then by order"), -1);
         }
+        header.toggled.connect (() => {
+            uint[] picked = {};
+            foreach (var key in keys) {
+                picked += key.selected;
+            }
+            var names = header.active ? headed : plain;
+            columns.splice (0, count, names);
+            optional.splice (1, count, names);
+            for (int i = 0; i < LEVELS; i++) {
+                keys[i].selected = picked[i];
+            }
+        });
         form.section (_("Options"));
         form.option (header);
         form.option (match_case);

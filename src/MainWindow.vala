@@ -175,6 +175,23 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         header.pack_start (history);
         header.pack_end (menu_button);
         header.pack_end (find_button);
+        var sorting = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+        sorting.add_css_class ("linked");
+        string[,] orders = { { "view-sort-ascending-symbolic", "win.sort-ascending", _("Sort A to Z") },
+                             { "view-sort-descending-symbolic", "win.sort-descending", _("Sort Z to A") } };
+        for (int i = 0; i < 2; i++) {
+            var button = new Gtk.Button.from_icon_name (orders[i, 0]) {
+                tooltip_text = orders[i, 2], action_name = orders[i, 1]
+            };
+            button.update_property (Gtk.AccessibleProperty.LABEL, orders[i, 2], -1);
+            sorting.append (button);
+        }
+        header.pack_end (sorting);
+        var painter = new Gtk.Button.from_icon_name ("applications-graphics-symbolic") {
+            tooltip_text = _("Format Painter"), action_name = "win.format-painter"
+        };
+        painter.update_property (Gtk.AccessibleProperty.LABEL, _("Format Painter"), -1);
+        header.pack_end (painter);
         set_titlebar (header);
     }
 
@@ -185,6 +202,10 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         view.append (_("Freeze Panes at Selection"), "win.freeze");
         view.append (_("Unfreeze Panes"), "win.unfreeze");
         view.append (_("Full Screen"), "win.full-screen");
+
+        var panes_section = new Menu ();
+        panes_section.append (_("Freeze or Unfreeze Panes"), "win.toggle-freeze");
+        menu.append_section (null, panes_section);
 
         var insert = new Menu ();
         insert.append_submenu (_("Insert Chart"), FormatBar.chart_menu ());
@@ -222,12 +243,20 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         data.append_submenu (_("Data Tools"), tools);
         menu.append_section (null, data);
 
+        var format = new Menu ();
+        format.append (_("Format Cells…"), "win.format-cells::all");
+        format.append_submenu (_("Paste Special"), paste_special_menu ());
+        menu.append_section (null, format);
+
         var file = new Menu ();
         file.append (_("New from Template…"), "win.new-from-template");
         file.append (_("Save As…"), "win.save-as");
         file.append (_("Export to PDF…"), "win.export-pdf");
         file.append (_("Print…"), "win.print");
-        file.append (_("Run Macro…"), "win.macros");
+        // Hidden, not just insensitive, without macros: the menu does not grey it out.
+        var macros = new MenuItem (_("Run Macro…"), "win.macros");
+        macros.set_attribute ("hidden-when", "s", "action-disabled");
+        file.append_item (macros);
         recent_section = new Menu ();
         file.append_submenu (_("Open Recent"), recent_section);
         menu.append_section (null, file);
@@ -247,6 +276,16 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         return popover;
     }
 
+    public static Menu paste_special_menu () {
+        var menu = new Menu ();
+        menu.append (_("Values"), "win.paste-special::values");
+        menu.append (_("Formulas"), "win.paste-special::formulas");
+        menu.append (_("Formats"), "win.paste-special::formats");
+        menu.append (_("Column Widths"), "win.paste-special::columnWidths");
+        menu.append (_("Transpose"), "win.paste-special::transpose");
+        return menu;
+    }
+
     private static Menu lines_menu () {
         var menu = new Menu ();
         var rows = new Menu ();
@@ -264,7 +303,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         return menu;
     }
 
-    private static Menu sheet_menu () {
+    public static Menu sheet_menu () {
         var menu = new Menu ();
         menu.append (_("New Sheet"), "win.insert-sheet");
         menu.append (_("Rename…"), "win.rename-sheet");
@@ -358,7 +397,11 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
     }
 
     private void add_command (string name, string command, string? args = null) {
-        need_workbook (add (name, () => run_command (command, args)));
+        need_workbook (add (name, () => {
+            run_command (command, args);
+            // From a menu or a button, typing goes back to the sheet.
+            sheet_view.grab_focus ();
+        }));
     }
 
     // A command from a menu or the format bar: whatever is being typed is entered first.
@@ -467,7 +510,18 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         need_workbook (add ("open-link", () => sheet_view.follow_link.begin ()));
         need_workbook (add ("find", () => find_bar.show_bar (false)));
         need_workbook (add ("replace", () => find_bar.show_bar (true)));
-        need_workbook (add ("goto", () => formula_bar.focus_name_box ()));
+        need_workbook (add ("goto", () => {
+            // An entry being typed is finished first; a formula keeps the box to point with.
+            if (sheet_view.is_editing && !sheet_view.edit_is_formula) {
+                sheet_view.commit_edit.begin (false, false, (obj, res) => {
+                    if (sheet_view.commit_edit.end (res)) {
+                        formula_bar.focus_name_box ();
+                    }
+                });
+            } else {
+                formula_bar.focus_name_box ();
+            }
+        }));
 
         add_command ("clear", "edit.clearContents");
         add_command ("bold", "home.bold");
@@ -480,7 +534,16 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         add_command ("unhide-rows", "home.unhideRows");
         add_command ("unhide-columns", "home.unhideColumns");
         add_command ("autofit-rows", "home.autofitRowHeight");
-        add_command ("autofit-columns", "home.autofitColumnWidth");
+        need_workbook (add ("autofit-columns", () => sheet_view.autofit_columns.begin ()));
+        need_workbook (add ("format-painter", () => sheet_view.pick_formats.begin ()));
+        need_workbook (add ("toggle-freeze", () => {
+            var frozen = sheet_view.state.freeze_rows > 0 || sheet_view.state.freeze_cols > 0;
+            run_command (frozen ? "view.unfreezePanes" : "view.freezePanes", null);
+            sheet_view.grab_focus ();
+        }));
+        add_with_text ("format-cells", (focus) => CellDialogs.format_cells (sheet_view, this, focus == "code"));
+        add_with_text ("paste-special", (what) => run_command ("edit.pasteSpecial",
+            what == "transpose" ? "{\"what\":\"all\",\"transpose\":true}" : "{\"what\":\"%s\"}".printf (what)));
         add_command ("recommended-chart", "insert.recommendedCharts");
         add_command ("filter", "data.filter");
         add_command ("clear-filter", "data.clearFilter");
@@ -1091,6 +1154,12 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         grid.shortcut (_("Italic"), "win.italic", null);
         grid.shortcut (_("Underline"), "win.underline", null);
         grid.shortcut (_("AutoSum"), null, "<Alt>equal");
+        grid.shortcut (_("Cycle Absolute Reference"), null, "F4");
+        grid.shortcut (_("Enter Today’s Date"), null, "<Control>semicolon");
+        grid.shortcut (_("Currency Format"), null, "<Control><Shift>dollar");
+        grid.shortcut (_("Format Cells"), null, "<Control>1");
+        grid.shortcut (_("Insert Chart"), null, "<Alt>F1");
+        grid.shortcut (_("New Sheet"), null, "<Shift>F11");
         grid.shortcut (_("Select Row"), null, "<Shift>space");
         grid.shortcut (_("Select Column"), null, "<Control>space");
         grid.shortcut (_("Run Macro…"), "win.macros", null);

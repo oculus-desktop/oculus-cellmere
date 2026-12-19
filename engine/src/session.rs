@@ -79,6 +79,12 @@ impl Workbench {
             None => json!({}),
         };
         next.execute("file.new", params).map_err(|e| e.to_string())?;
+        if sample.is_some()
+            && let Ok(doc) = next.doc_mut()
+        {
+            widen_to_numbers(&mut doc.wb);
+            doc.saved = doc.wb.clone();
+        }
         self.replace(next);
         Ok(())
     }
@@ -121,6 +127,7 @@ impl Workbench {
             "cm.filterApply" => filter::apply(&mut self.session, &params),
             "cm.filterSort" => filter::sort(&mut self.session, &params),
             "cm.expansion" => Ok(region::expansion(self.doc()?)),
+            "cm.fillExtent" => Ok(region::fill_down(self.doc()?)),
             "cm.snapshot" => self.snapshot(&params),
             "cm.detach" => self.detach(&params),
             "cm.link" => self.link(&params),
@@ -301,5 +308,38 @@ impl Workbench {
             })
             .collect();
         Value::Array(requests)
+    }
+}
+
+/// A built-in sample's columns can be too narrow for its totals; they are widened before it counts
+/// as a document, so that showing it is not an edit.
+fn widen_to_numbers(wb: &mut Arc<Workbook>) {
+    let mut wanted = Vec::new();
+    for (index, sheet) in wb.sheets.iter().enumerate() {
+        let Some(used) = sheet.used_range() else { continue };
+        for at in used.iter().take(100_000) {
+            let value = sheet.value(at);
+            if !value.is_number() {
+                continue;
+            }
+            let style = wb.styles.get(sheet.style_id(at));
+            if style.num_fmt.as_str() == "General" || style.align.wrap || style.align.shrink {
+                continue;
+            }
+            let text = display::format(&value, style.num_fmt.as_str(), wb).text;
+            let weight = if style.font.bold { 1.1 } else { 1.0 };
+            let width = (text.chars().count() as f32 * 8.0 * weight * style.font.size / 11.0 + 12.0).ceil();
+            if width > sheet.col_width(at.col) && sheet.col_width(at.col) > 0.0 {
+                wanted.push((index, at.col, width));
+            }
+        }
+    }
+    let wb = Arc::make_mut(wb);
+    for (index, col, width) in wanted {
+        if let Some(sheet) = wb.sheet_mut(index)
+            && width > sheet.col_width(col)
+        {
+            sheet.cols.entry(col).or_default().size = Some(width);
+        }
     }
 }

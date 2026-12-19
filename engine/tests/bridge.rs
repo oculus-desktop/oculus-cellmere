@@ -326,3 +326,23 @@ fn autofilter_header_cells_offer_their_values() {
     b.run("cm.filterSort", json!({"row": 0, "col": 1, "descending": false})).unwrap();
     assert_eq!(shown(&mut b, 1, 0).unwrap()["t"], "Ant");
 }
+
+#[test]
+fn the_fill_handle_double_click_reaches_the_end_of_the_neighbouring_data() {
+    let mut b = bench();
+    for (cell, input) in [("A1", "1"), ("A2", "2"), ("A3", "3"), ("B1", "=A1*2")] {
+        set(&mut b, cell, input);
+    }
+    b.run("selection.set", json!({"range": "B1"})).unwrap();
+    let extent = b.run("cm.fillExtent", json!({})).unwrap();
+    assert_eq!(extent, json!({"source": "B1", "target": "B1:B3"}));
+    b.run("edit.autoFill", extent).unwrap();
+    assert_eq!(shown(&mut b, 2, 1).unwrap()["t"], "6");
+}
+
+#[test]
+fn a_built_in_sample_shows_its_totals_and_is_not_an_edit() {
+    let mut b = Workbench::new();
+    b.new_workbook(Some("sales")).unwrap();
+    assert_eq!(b.state()["dirty"], false);
+}

@@ -34,14 +34,14 @@ public class Cellmere.FormatBar : Gtk.Box {
 
         var wrap = controls.wrap_row ();
 
-        wrap.child_spacing = 6;
+        wrap.child_spacing = 3;
         wrap.append (menu_button (_("Insert"), null, insert_menu ()));
 
         fonts = controls.font_picker ("home.fontName");
         fonts.use_installed ();
         size_spin = controls.size_spin ("home.fontSize");
 
-        fonts.widget.width_request = 112;
+        fonts.widget.width_request = 88;
         var face = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         face.append (fonts.widget);
         face.append (size_spin);
@@ -76,7 +76,7 @@ public class Cellmere.FormatBar : Gtk.Box {
 
         var cells = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         cells.append (menu_button (_("Borders"), null, borders_menu ()));
-        cells.append (menu_button (_("Merge"), null, merge_menu ()));
+        cells.append (split_button (_("Merge"), "win.merge-center", _("Merge and Centre"), merge_menu ()));
         wrap_button = toggle ("format-text-rich-symbolic", _("Wrap Text"), null, "home.wrapText");
         wrap_button.label = _("Wrap");
         cells.append (wrap_button);
@@ -88,7 +88,7 @@ public class Cellmere.FormatBar : Gtk.Box {
                                   _("Text"), _("Custom") };
         number_dropdown = new Gtk.DropDown.from_strings (format_names) {
             tooltip_text = _("Number Format"),
-            width_request = 110
+            width_request = 96
         };
         number_dropdown.update_property (Gtk.AccessibleProperty.LABEL, _("Number Format"), -1);
         number_dropdown.notify["selected"].connect (() => {
@@ -96,11 +96,14 @@ public class Cellmere.FormatBar : Gtk.Box {
             if (!controls.syncing && index >= 0 && index < FORMATS.length) {
                 command ("home.numberFormat", string_params ("format", FORMATS[index]));
                 done ();
+            } else if (!controls.syncing && index == FORMATS.length) {
+                activate_action ("win.format-cells", "s", "code");
             }
         });
         var numbers = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         numbers.append (number_dropdown);
         var digits = linked ();
+        digits.append (text_button ("$", _("Accounting Format"), "home.accounting"));
         digits.append (text_button ("%", _("Percent Style"), "home.percent"));
         digits.append (text_button (",", _("Comma Style"), "home.comma"));
         digits.append (text_button (".0+", _("Increase Decimals"), "home.increaseDecimal"));
@@ -108,11 +111,28 @@ public class Cellmere.FormatBar : Gtk.Box {
         numbers.append (digits);
         wrap.append (numbers);
 
-        var sum = controls.menu_button ("Σ", null, _("AutoSum"), autosum_menu ());
-        wrap.append (sum);
+        wrap.append (split_button ("Σ", "win.autosum::sum", _("AutoSum"), autosum_menu ()));
 
         append (wrap);
         append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+    }
+
+    private static Gtk.Button action_button (string text, string detailed_action, string tooltip) {
+        var button = new Gtk.Button.with_label (text) { tooltip_text = tooltip, focus_on_click = false };
+        button.set_detailed_action_name (detailed_action);
+        button.update_property (Gtk.AccessibleProperty.LABEL, tooltip, -1);
+        return button;
+    }
+
+    // One click does the usual thing; the arrow beside it has the rest.
+    private Gtk.Widget split_button (string text, string detailed_action, string label, GLib.Menu menu) {
+        var box = linked ();
+        box.append (action_button (text, detailed_action, label));
+        var more = new Gtk.MenuButton () { menu_model = menu, icon_name = "pan-down-symbolic", tooltip_text = _("More %s Choices").printf (label),
+                                           focus_on_click = false };
+        more.update_property (Gtk.AccessibleProperty.LABEL, _("More %s Choices").printf (label), -1);
+        box.append (more);
+        return box;
     }
 
     /** Shows the formatting of the active cell. */

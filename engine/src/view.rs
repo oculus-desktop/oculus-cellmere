@@ -301,6 +301,14 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
             if !hidden && !shown.text.is_empty() {
                 o.insert("t".into(), shown.text.into());
             }
+            // A General number with decimals can be rounded further to fit what the grid's font takes.
+            if !hidden
+                && style.num_fmt.as_str() == "General"
+                && let CellValue::Number(n) = &value
+                && n.fract() != 0.0
+            {
+                o.insert("x".into(), (*n).into());
+            }
             if let Some(runs) = runs.filter(|_| !hidden) {
                 o.insert("runs".into(), runs);
             }

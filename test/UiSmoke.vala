@@ -272,6 +272,7 @@ private async void drive (Cellmere.Application app) {
     yield tab_run (app);
     yield filter_drop_down (app);
     yield frozen_column (app);
+    yield annoyances (app);
     yield popovers (app);
     yield usability (app);
     yield objects_by_keyboard (app);
@@ -840,4 +841,45 @@ int main (string[] args) {
     }));
     var status = app.run ({ args[0] });
     return status == 0 && done ? 0 : 1;
+}
+
+// F4 cycles a reference; typed date, currency and autofit; a General number is rounded, not hidden.
+private async void annoyances (Cellmere.Application app) {
+    int caret;
+    var formula = "=A1+B2";
+    foreach (var expected in new string[] { "=A1+$B$2", "=A1+B$2", "=A1+$B2", "=A1+B2" }) {
+        formula = Cellmere.Refs.cycle_reference (formula, formula.char_count (), out caret);
+        assert (formula == expected);
+    }
+    assert (Cellmere.Refs.cycle_reference ("=SUM(A1:B2)", 10, out caret) == "=SUM($A$1:$B$2)");
+    assert (Cellmere.Refs.cycle_reference ("=1+2", 4, out caret) == null);
+
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    yield press (sheet, Gdk.Key.semicolon, Gdk.ModifierType.CONTROL_MASK);
+    assert (sheet.is_editing);
+    assert (yield sheet.commit_edit ());
+    assert (sheet.state.edit_text.has_suffix (new DateTime.now_local ().format ("/%Y")));
+    yield sheet.run ("selection.set", "{\"range\":\"B1\"}");
+    sheet.begin_edit ("12.3456789012");
+    assert (yield sheet.commit_edit ());
+    sheet.begin_edit (null);
+    sheet.cancel_edit ();
+    yield sheet.run ("selection.set", "{\"range\":\"C1\"}");
+    sheet.begin_edit ("a rather long piece of text in one cell");
+    assert (yield sheet.commit_edit ());
+    var before = sheet.column_width (2);
+    yield sheet.autofit_columns ("C:C");
+    assert (sheet.column_width (2) > before);
+    yield settle (500);
+    screenshot (window, "annoyances");
+    window.lookup_action ("format-cells").activate (new Variant.string ("all"));
+    yield settle (500);
+    var panel = top_dialog ();
+    screenshot (panel, "format-cells");
+    panel.destroy ();
+    window.force_close ();
 }

@@ -512,6 +512,29 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                ? Refs.range (copied.r0, copied.c0, copied.r1, copied.c1) : null;
     }
 
+    /** The format painter has picked up formats; the next selection gets them. */
+    public bool painting { get; set; }
+
+    public async void pick_formats () {
+        var result = yield run ("edit.formatPainter");
+        painting = result.ok;
+    }
+
+    // Waits for the selection commands already queued, so the selection is the one just made.
+    private async void paint () {
+        painting = false;
+        while (holding > 0) {
+            Timeout.add (10, paint.callback);
+            yield;
+        }
+        holding++;
+        if (state.ranges.length > 0) {
+            var r = state.ranges[0];
+            yield run ("edit.formatPainter", "{\"apply\":\"%s\"}".printf (Refs.range (r.r0, r.c0, r.r1, r.c1)));
+        }
+        release ();
+    }
+
     public async void paste () {
         string? text = null;
         try {
@@ -567,10 +590,13 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         return part;
     }
 
-    private static GLib.Menu object_menu () {
+    private GLib.Menu object_menu () {
         var menu = new GLib.Menu ();
-        section (menu, { _("Format WordArt…"), _("Select Chart Data…"), _("Delete Object") },
-                 { "win.format-word-art", "win.select-chart-data", "win.delete-object" });
+        if (art_kind == "chart") {
+            section (menu, { _("Select Chart Data…"), _("Delete Chart") }, { "win.select-chart-data", "win.delete-object" });
+        } else {
+            section (menu, { _("Format WordArt…"), _("Delete WordArt") }, { "win.format-word-art", "win.delete-object" });
+        }
         return menu;
     }
 
@@ -578,6 +604,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var menu = new GLib.Menu ();
         section (menu, { _("Cut"), _("Copy"), _("Paste"), _("Clear Contents") },
                  { "win.cut", "win.copy", "win.paste", "win.clear" });
+        var format = new GLib.Menu ();
+        format.append_submenu (_("Paste Special"), MainWindow.paste_special_menu ());
+        format.append (_("Format Cells…"), "win.format-cells::all");
+        menu.append_section (null, format);
         if (!whole_columns) {
             section (menu, { _("Insert Rows"), _("Delete Rows"), _("Row Height…"), _("Hide Rows"), _("Unhide Rows") },
                      { "win.insert-rows", "win.delete-rows", "win.row-height", "win.hide-rows", "win.unhide-rows" });
@@ -648,7 +678,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     /** The width in sheet units the widest number of each column in `range` needs, where it does not fit. */
-    private async HashTable<int, int> overflowing (int sheet, Engine.Range range) {
+    private async HashTable<int, int> overflowing (int sheet, Engine.Range range, bool texts = false) {
         var needed = new HashTable<int, int> (direct_hash, direct_equal);
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("sheet").add_int_value (sheet);
@@ -661,7 +691,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return needed;
         }
         foreach (unowned var cell in reply.cells.get_values ()) {
-            if (!cell.numeric || cell.text == "" || cell.style.wrap || cell.style.shrink
+            if (!cell.numeric && !texts || cell.text == "" || cell.style.wrap || cell.style.shrink
                 || !range.contains (cell.row, cell.col) || columns.size (cell.col) <= 0) {
                 continue;
             }
@@ -670,6 +700,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             int width, height;
             layout.get_pixel_size (out width, out height);
             var want = width + 8 + cell.style.indent * 9;
+            // A General number with decimals is rounded to fit, so it widens nothing by itself.
+            if (!texts && cell.exact != null && rounded_to_fit (layout, cell, columns.size (cell.col) - 6) != null) {
+                continue;
+            }
             // A General number cut to a power of ten has more digits to show.
             var rounded = "E+" in cell.text;
             if (cell.text.has_prefix ("#") || want - 2 > columns.size (cell.col) || rounded) {
@@ -701,6 +735,38 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             }
             auto_widths.insert (key, (int64) columns.size (col));
         }
+    }
+
+    /** AutoFit Column Width: the engine's fit, then wider where the grid's own font needs it. */
+    public async void autofit_columns (string? cols = null) {
+        var params_json = cols == null ? null : "{\"cols\":\"%s\"}".printf (cols);
+        var sheet = state.sheet;
+        var ranges = state.ranges;
+        var result = yield run ("home.autofitColumnWidth", params_json);
+        if (!result.ok || cols == null && ranges.length == 0) {
+            return;
+        }
+        var c0 = ranges.length > 0 ? ranges[0].c0 : 0;
+        var c1 = ranges.length > 0 ? ranges[0].c1 : 0;
+        if (cols != null) {
+            var parts = cols.split (":");
+            c0 = Refs.column_index (parts[0]);
+            c1 = Refs.column_index (parts[parts.length - 1]);
+        }
+        var range = Engine.Range () { r0 = 0, c0 = c0, r1 = int.max (rows.used, 0), c1 = c1 };
+        var needed = yield overflowing (sheet, range, true);
+        foreach (var col in needed.get_keys ()) {
+            if (needed.lookup (col) > columns.size (col)) {
+                var name = Refs.column_name (col);
+                yield run ("home.columnWidth", "{\"cols\":\"%s:%s\",\"width\":%d}".printf (name, name, needed.lookup (col)));
+            }
+        }
+    }
+
+    /** The look of a cell on screen, or null if it has nothing of its own. */
+    public unowned Engine.CellStyle? style_at (int row, int col) {
+        unowned Engine.Cell? cell = view != null ? view.cell (row, col) : null;
+        return cell != null ? cell.style : null;
     }
 
     /** What a cell on screen shows. */
@@ -1158,6 +1224,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
     }
 
+    // Today's date as typing it would give a date.
+    private static string today () {
+        return new DateTime.now_local ().format ("%-m/%-d/%Y");
+    }
+
     private static bool is_modifier (uint key) {
         return key >= Gdk.Key.Shift_L && key <= Gdk.Key.Hyper_R || key == Gdk.Key.ISO_Level3_Shift
                || key == Gdk.Key.Num_Lock;
@@ -1185,6 +1256,19 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 case Gdk.Key.Escape: hints.popdown (); return true;
                 default: break;
             }
+        }
+        if (Gdk.ModifierType.CONTROL_MASK in mods && key == Gdk.Key.semicolon) {
+            type_text (today ());
+            return true;
+        }
+        if (key == Gdk.Key.F4) {
+            int caret;
+            var cycled = Refs.cycle_reference (editor.text, editor.get_position (), out caret);
+            if (cycled != null) {
+                editor.text = cycled;
+                editor.set_position (caret);
+            }
+            return true;
         }
         switch (key) {
             case Gdk.Key.Escape:
@@ -1341,6 +1425,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
         if (control && key == Gdk.Key.space) {
             run_held (shift ? "edit.selectAll" : "selection.column");
+            return true;
+        }
+        if (control && key == Gdk.Key.dollar) {
+            run.begin ("home.numberFormat", "{\"format\":\"Currency\"}");
+            return true;
+        }
+        if (control && key == Gdk.Key.semicolon) {
+            begin_edit (today ());
             return true;
         }
         if (control) {
@@ -1534,8 +1626,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     last = range.c1;
                 }
             }
-            run.begin ("home.autofitColumnWidth", "{\"cols\":\"%s:%s\"}".printf (
-                Refs.column_name (first), Refs.column_name (last)));
+            autofit_columns.begin ("%s:%s".printf (Refs.column_name (first), Refs.column_name (last)));
         } else {
             var first = row;
             var last = row;
@@ -1580,6 +1671,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return;
         }
         if (!editing && on_fill_handle (x, y)) {
+            if (presses == 2) {
+                fill_to_end.begin ();
+                return;
+            }
             filling = true;
             fill_row = state.ranges[0].r1;
             fill_col = state.ranges[0].c1;
@@ -1593,10 +1688,12 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             run.begin ("edit.selectAll");
         } else if (y < header_height ()) {
             var first = shift ? state.anchor_col : col;
+            dragging_columns = first;
             select ("%s:%s".printf (Refs.column_name (int.min (first, col)), Refs.column_name (int.max (first, col))),
                     Refs.cell (0, first));
         } else if (x < header_width ()) {
             var first = shift ? state.anchor_row : row;
+            dragging_rows = first;
             select ("%d:%d".printf (int.min (first, row) + 1, int.max (first, row) + 1), Refs.cell (first, 0));
         } else {
             var m = merge_at (row, col);
@@ -1640,6 +1737,18 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             }
         }
     }
+
+    // Double-click on the fill handle: fill down beside the neighbouring data.
+    private async void fill_to_end () {
+        var extent = yield run ("cm.fillExtent");
+        if (extent.ok && extent.value != null && extent.value.get_node_type () == Json.NodeType.OBJECT) {
+            yield run ("edit.autoFill", Json.to_string (extent.value, false));
+        }
+    }
+
+    // The first column or row of a drag along the headings, or -1.
+    private int dragging_columns = -1;
+    private int dragging_rows = -1;
 
     private int drag_row = 0;
     private int drag_col = 0;
@@ -1700,6 +1809,21 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         } else if (resize_row >= 0) {
             resize_size = Math.round (double.max ((y - row_y (resize_row)) / zoom_factor, 0));
             queue_draw ();
+        } else if (dragging_columns >= 0) {
+            var col = column_at (double.max (x, header_width ()));
+            if (col != drag_to_col) {
+                drag_to_col = col;
+                var first = dragging_columns;
+                select ("%s:%s".printf (Refs.column_name (int.min (first, col)), Refs.column_name (int.max (first, col))),
+                        Refs.cell (0, first));
+            }
+        } else if (dragging_rows >= 0) {
+            var row = row_at (double.max (y, header_height ()));
+            if (row != drag_to_row) {
+                drag_to_row = row;
+                var first = dragging_rows;
+                select ("%d:%d".printf (int.min (first, row) + 1, int.max (first, row) + 1), Refs.cell (first, 0));
+            }
         } else if (dragging) {
             var row = row_at (double.max (y, header_height ()));
             var col = column_at (double.max (x, header_width ()));
@@ -1738,6 +1862,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 resize_row + 1, resize_row + 1, (int) resize_size));
         }
         resize_col = resize_row = -1;
+        dragging_columns = dragging_rows = -1;
+        if (painting && dragging && !editing) {
+            paint.begin ();
+        }
         dragging = false;
         drag_to_row = drag_to_col = -1;
         if (editing) {
@@ -2117,6 +2245,35 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         });
     }
 
+    // As many decimals of a General number as fit in `room`, or null if not even its whole part does.
+    private static string? rounded_to_fit (Pango.Layout layout, Engine.Cell cell, double room) {
+        if (cell.exact == null || cell.exact.abs () >= 1e15) {
+            return null;
+        }
+        var probe = layout.copy ();
+        for (int decimals = 9; decimals >= 0; decimals--) {
+            var buffer = new char[64];
+            unowned var text = cell.exact.format (buffer, "%%.%df".printf (decimals));
+            var shown = text.dup ();
+            if ("." in shown) {
+                while (shown.has_suffix ("0")) {
+                    shown = shown.substring (0, shown.length - 1);
+                }
+                if (shown.has_suffix (".")) {
+                    shown = shown.substring (0, shown.length - 1);
+                }
+            }
+            probe.set_text (shown, -1);
+            int width, height;
+            probe.get_pixel_size (out width, out height);
+            if (width <= room) {
+                // A small number is not rounded away to nothing.
+                return shown == "0" || shown == "-0" ? null : shown;
+            }
+        }
+        return null;
+    }
+
     private void draw_text (Gtk.Snapshot snapshot, Engine.Cell cell, Graphene.Rect r, bool may_spill, double icon_space) {
         var style = cell.style;
         var z = zoom_factor;
@@ -2148,6 +2305,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         if (style.wrap || align == "justify") {
             layout.set_width ((int) (double.max (room, 1) * Pango.SCALE));
             layout.set_wrap (Pango.WrapMode.WORD_CHAR);
+            var attributes = layout.get_attributes () ?? new Pango.AttrList ();
+            attributes.insert (Pango.attr_insert_hyphens_new (false));
+            layout.set_attributes (attributes);
         }
         int tw, th;
         layout.get_pixel_size (out tw, out th);
@@ -2156,8 +2316,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             layout.set_font_description (font);
             layout.get_pixel_size (out tw, out th);
         } else if (!style.wrap && tw > room && cell.numeric) {
-            // A number is never shown cut off.
-            layout.set_text ("###", -1);
+            // A number is never shown cut off: a General one is rounded, else it is not shown.
+            layout.set_text (rounded_to_fit (layout, cell, room) ?? "###", -1);
             layout.get_pixel_size (out tw, out th);
         }
 
@@ -2727,8 +2887,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return;
         }
         var color = sheet_accent ();
-        var wash = accent ();
-        wash.alpha = 0.14f;
+        // The darkened accent shades visibly whatever the accent is.
+        var wash = sheet_accent ();
+        wash.alpha = 0.16f;
         var active_merge = merge_at (state.row, state.col);
         var active = active_merge != null
             ? cell_rect (active_merge.r0, active_merge.c0, active_merge.r1, active_merge.c1)

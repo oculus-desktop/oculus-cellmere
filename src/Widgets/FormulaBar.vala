@@ -49,6 +49,15 @@ public class Cellmere.FormulaBar : Gtk.Box {
         });
         var keys = new Gtk.EventControllerKey ();
         keys.key_pressed.connect ((key) => {
+            if (key == Gdk.Key.F4) {
+                int caret;
+                var cycled = Refs.cycle_reference (contents.text, contents.cursor_position, out caret);
+                if (cycled != null) {
+                    contents.text = cycled;
+                    contents.set_position (caret);
+                }
+                return true;
+            }
             if (key != Gdk.Key.Escape) {
                 return false;
             }
@@ -61,7 +70,10 @@ public class Cellmere.FormulaBar : Gtk.Box {
         append (contents);
 
         sheet.editing_changed.connect ((text) => {
-            if (text != null && contents.text != text) {
+            if (text == null) {
+                // A cancelled entry is not left showing.
+                sync ();
+            } else if (contents.text != text) {
                 var caret = contents.cursor_position;
                 set_contents (text);
                 contents.set_position (caret);

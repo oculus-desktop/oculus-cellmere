@@ -30,11 +30,18 @@ namespace Cellmere.CellDialogs {
         var panel = new Panel (title, form, 0, _("Apply"));
         var chosen = spin.value;
         spin.value_changed.connect (() => { chosen = spin.value; });
-        // Enter in the field applies, also before the spin button has read what was typed.
-        spin.activate.connect (() => {
+        // Enter in the field applies, also before the spin button has read what was typed. The key is
+        // taken before the field, which would otherwise keep it.
+        var keys = new Gtk.EventControllerKey () { propagation_phase = Gtk.PropagationPhase.CAPTURE };
+        keys.key_pressed.connect ((key) => {
+            if (key != Gdk.Key.Return && key != Gdk.Key.KP_Enter) {
+                return false;
+            }
             spin.update ();
             panel.response (Gtk.ResponseType.ACCEPT);
+            return true;
         });
+        spin.add_controller (keys);
         panel.applied.connect (() => {
             view.grab_focus ();
             view.run.begin (columns ? "home.columnWidth" : "home.rowHeight",
@@ -42,6 +49,147 @@ namespace Cellmere.CellDialogs {
         });
         panel.show_over (parent);
         spin.grab_focus ();
+    }
+
+    /**
+     * Format Cells: the number format (with its code), alignment, borders and cell style of the
+     * selection. Only what is changed here is applied.
+     */
+    public void format_cells (SheetView view, Gtk.Widget parent, bool custom) {
+        string[] format_names = { _("Unchanged"), _("General"), _("Number"), _("Currency"), _("Accounting"),
+                                  _("Short Date"), _("Long Date"), _("Time"), _("Percentage"), _("Scientific"),
+                                  _("Text"), _("Thousands"), _("Date (day month year)") };
+        string[] codes = { "", "General", "0.00", "\"$\"#,##0.00",
+                           "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\);_(\"$\"* \"-\"??_);_(@_)",
+                           "m/d/yyyy", "[$-F800]dddd, mmmm dd, yyyy", "[$-F400]h:mm:ss AM/PM", "0.00%", "0.00E+00",
+                           "@", "#,##0", "d mmm yyyy" };
+        string[] h_values = { "General", "Left", "Center", "Right", "Fill", "Justify", "CenterAcross" };
+        string[] v_values = { "Top", "Center", "Bottom" };
+        string[] presets = { "", "none", "all", "outside", "inside", "insideHorizontal", "insideVertical", "top",
+                             "bottom", "left", "right", "thickOutside", "doubleBottom" };
+        string[] lines = { "thin", "medium", "thick", "dashed", "dotted", "double" };
+        string[] style_names = { "", "Normal", "Good", "Bad", "Neutral", "Title", "Heading 1", "Total" };
+
+        unowned Engine.CellStyle? now = view.style_at (view.state.row, view.state.col);
+        var was_code = view.state.number_format;
+        uint was_h = 0, was_v = 2;
+        var was_indent = 0;
+        var was_wrap = view.state.wrap;
+        if (now != null) {
+            string[] h_shown = { "general", "left", "center", "right", "fill", "justify", "across" };
+            string[] v_shown = { "top", "center", "bottom" };
+            for (int i = 0; i < h_shown.length; i++) {
+                if (now.h == h_shown[i]) {
+                    was_h = i;
+                }
+            }
+            for (int i = 0; i < v_shown.length; i++) {
+                if (now.v == v_shown[i]) {
+                    was_v = i;
+                }
+            }
+            was_indent = now.indent;
+        }
+
+        var format = new Gtk.DropDown.from_strings (format_names);
+        var code = entry (_("Format code"));
+        code.text = was_code;
+        format.notify["selected"].connect (() => {
+            if (format.selected > 0) {
+                code.text = codes[format.selected];
+            }
+        });
+        var horizontal = new Gtk.DropDown.from_strings ({ _("General"), _("Left"), _("Centre"), _("Right"), _("Fill"),
+                                                          _("Justify"), _("Centre across selection") }) {
+            selected = was_h
+        };
+        var vertical = new Gtk.DropDown.from_strings ({ _("Top"), _("Middle"), _("Bottom") }) { selected = was_v };
+        var indent = new Gtk.SpinButton.with_range (0, 15, 1) { value = was_indent, activates_default = true };
+        var wrap = new Gtk.CheckButton.with_label (_("Wrap text")) { active = was_wrap };
+        var border = new Gtk.DropDown.from_strings ({ _("Unchanged"), _("No border"), _("All"), _("Outside"),
+                                                      _("Inside"), _("Inside horizontal"), _("Inside vertical"),
+                                                      _("Top"), _("Bottom"), _("Left"), _("Right"), _("Thick outside"),
+                                                      _("Double bottom") });
+        var line = new Gtk.DropDown.from_strings ({ _("Thin"), _("Medium"), _("Thick"), _("Dashed"), _("Dotted"),
+                                                    _("Double") });
+        string[] inks = { "#000000", "#808080", "#ffffff", "#c6262e", "#f37329", "#f9c440", "#68b723", "#3689e6", "#7a36b1" };
+        var colour = new Gtk.DropDown.from_strings ({ _("Black"), _("Grey"), _("White"), _("Red"), _("Orange"),
+                                                      _("Yellow"), _("Green"), _("Blue"), _("Purple") });
+        var named = new Gtk.DropDown.from_strings ({ _("Unchanged"), _("Normal"), _("Good"), _("Bad"), _("Neutral"),
+                                                     _("Title"), _("Heading 1"), _("Total") });
+        var form = new Form ();
+        form.section (_("Number"));
+        form.row (_("Category:"), format);
+        form.row (_("Format code:"), code);
+        form.section (_("Alignment"));
+        form.row (_("Horizontal:"), horizontal);
+        form.row (_("Vertical:"), vertical);
+        form.row (_("Indent:"), indent);
+        form.option (wrap);
+        form.section (_("Border"));
+        form.row (_("Where:"), border);
+        form.row (_("Line:"), line);
+        form.row (_("Colour:"), colour);
+        form.section (_("Style"));
+        form.row (_("Cell style:"), named);
+
+        // The form is gone by the time the panel reports, so it is read as it changes.
+        var typed = was_code;
+        uint h = was_h, v = was_v, where = 0, thickness = 0, style = 0, ink = 0;
+        var indented = was_indent;
+        var wrapped = was_wrap;
+        code.changed.connect (() => { typed = code.text; });
+        horizontal.notify["selected"].connect (() => { h = horizontal.selected; });
+        vertical.notify["selected"].connect (() => { v = vertical.selected; });
+        indent.value_changed.connect (() => { indented = (int) indent.value; });
+        wrap.toggled.connect (() => { wrapped = wrap.active; });
+        border.notify["selected"].connect (() => { where = border.selected; });
+        line.notify["selected"].connect (() => { thickness = line.selected; });
+        colour.notify["selected"].connect (() => { ink = colour.selected; });
+        named.notify["selected"].connect (() => { style = named.selected; });
+
+        var panel = new Panel (_("Format Cells"), form, 420, _("Apply"));
+        panel.applied.connect (() => {
+            view.grab_focus ();
+            if (style > 0) {
+                view.run.begin ("home.cellStyle", "{\"name\":\"%s\"}".printf (style_names[style]));
+            }
+            if (typed != was_code && typed != "") {
+                var b = new Json.Builder ();
+                b.begin_object ().set_member_name ("code").add_string_value (typed).end_object ();
+                view.run.begin ("home.numberFormat", json (b));
+            }
+            string[] align = {};
+            if (h != was_h) {
+                align += "\"h\":\"%s\"".printf (h_values[h]);
+            }
+            if (v != was_v) {
+                align += "\"v\":\"%s\"".printf (v_values[v]);
+            }
+            if (indented != was_indent) {
+                align += "\"indent\":%d".printf (indented);
+                // Excel indents from the left unless the cell says otherwise.
+                if (indented > 0 && h == 0) {
+                    align += "\"h\":\"Left\"";
+                }
+            }
+            if (wrapped != was_wrap) {
+                align += "\"wrap\":%s".printf (wrapped.to_string ());
+            }
+            if (align.length > 0) {
+                var nulled = align;
+                nulled += null;
+                view.run.begin ("home.formatCells", "{\"style\":{\"align\":{%s}}}".printf (string.joinv (",", nulled)));
+            }
+            if (where > 0) {
+                view.run.begin ("home.borders", "{\"preset\":\"%s\",\"style\":\"%s\",\"color\":\"%s\"}".printf (
+                    presets[where], lines[thickness], inks[ink]));
+            }
+        });
+        panel.show_over (parent);
+        if (custom) {
+            code.grab_focus ();
+        }
     }
 
     /** Filter the active cell's column by a condition; an AutoFilter is added if there is none. */
