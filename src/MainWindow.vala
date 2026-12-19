@@ -407,9 +407,6 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         add ("new", () => on_new ());
         add ("new-from-template", () => on_new_from_template.begin ());
         add ("open", on_open);
-        var open_recent = new SimpleAction ("open-recent", VariantType.STRING);
-        open_recent.activate.connect ((parameter) => open_file (File.new_for_uri (parameter.get_string ())));
-        add_action (open_recent);
         need_workbook (add ("save", () => save.begin ()));
         need_workbook (add ("save-as", () => save_as.begin ()));
         need_workbook (add ("export-pdf", () => export_pdf.begin ()));
@@ -658,6 +655,14 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
     public override bool is_dirty { get { return sheet_view.state.dirty; } }
     public override int64 generation { get { return sheet_view.state.generation; } }
     public override string? document_path { get { return sheet_view.state.path; } }
+
+    public override string[] openable_extensions { owned get { return OPENABLE; } }
+
+    public override void focus_document () {
+        if (has_document) {
+            sheet_view.grab_focus ();
+        }
+    }
     public override bool read_only { get { return sheet_view.state.read_only; } }
     public override string[] writable_extensions { owned get { return SAVE_FORMATS; } }
     public override string[] writable_names { owned get { return save_format_names (); } }
