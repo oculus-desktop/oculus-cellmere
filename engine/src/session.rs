@@ -9,7 +9,7 @@ use gridcraft_engine::{DocState, Session, display, links};
 use serde_json::{Value, json};
 
 use crate::macros::Macros;
-use crate::{filter, region, rich, save};
+use crate::{filter, region, save};
 use crate::view::ViewCache;
 
 pub struct Workbench {
@@ -19,8 +19,6 @@ pub struct Workbench {
     /// Counts changes to the workbook's content. Moving the selection does not change it.
     generation: u64,
     seen: Weak<Workbook>,
-    /// The file read had cells with parts formatted differently, which a save cannot keep yet.
-    rich_text: bool,
 }
 
 /// GridCraft's own macros and scripts are not Excel macros, and nothing in Cellmere offers them,
@@ -46,7 +44,7 @@ impl Default for Workbench {
 
 impl Workbench {
     pub fn new() -> Self {
-        Workbench { session: fresh_session(), cache: ViewCache::default(), macros: Macros::default(), generation: 0, seen: Weak::new(), rich_text: false }
+        Workbench { session: fresh_session(), cache: ViewCache::default(), macros: Macros::default(), generation: 0, seen: Weak::new() }
     }
 
     pub fn doc(&self) -> Result<&DocState, String> {
@@ -59,7 +57,6 @@ impl Workbench {
         // Consent belongs to the workbook that was open.
         self.macros = Macros::default();
         self.seen = Weak::new();
-        self.rich_text = false;
     }
 
     /// Every change gives the workbook a new address (the `Weak` keeps the old one from being
@@ -89,14 +86,12 @@ impl Workbench {
     pub fn open(&mut self, path: &str, mut options: Value) -> Result<Value, String> {
         let Some(params) = options.as_object_mut() else { return Err("options must be an object".to_owned()) };
         params.retain(|k, _| matches!(k.as_str(), "password" | "modifyPassword" | "readOnly" | "csvAsText"));
-        let password = params.get("password").and_then(Value::as_str).map(str::to_owned);
         params.insert("path".into(), path.into());
         // Opened into a new session, so a failure leaves the current workbook untouched.
         let mut next = fresh_session();
         let result = next.execute("file.open", options).map_err(|e| e.to_string())?;
         next.doc().map_err(|e| e.to_string())?;
         self.replace(next);
-        self.rich_text = rich::file_has_rich_text(path, password.as_deref());
         Ok(result)
     }
 
@@ -258,7 +253,6 @@ impl Workbench {
             "title": doc.title,
             "readOnly": doc.read_only_source.is_some(),
             "macros": wb.vba_project.is_some(),
-            "richText": self.rich_text,
             "macrosEnabled": enabled,
             "macroRunning": running,
             "undo": doc.undo.last().map(|_| true),

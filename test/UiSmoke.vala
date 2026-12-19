@@ -393,17 +393,14 @@ private async void part_of_a_table (Cellmere.Application app) {
     window.force_close ();
 }
 
-// A PDF is not opened as text, and a file with mixed formatting inside cells is not saved unasked.
+// A PDF is not opened as text.
 private async void refused_and_warned (Cellmere.Application app) {
-    string folder, path, rich;
+    string folder, path;
     try {
         folder = DirUtils.make_tmp ("cellmere-pdf-XXXXXX");
         path = Path.build_filename (folder, "page.pdf");
-        rich = Path.build_filename (folder, "rich.xlsx");
         FileUtils.set_contents (path, "%PDF-1.7\nnot a spreadsheet\n");
-        File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/rich-text.xlsx")
-            .copy (File.new_for_path (rich), FileCopyFlags.NONE);
-    } catch (Error e) {
+    } catch (FileError e) {
         error ("%s", e.message);
     }
     var window = new Cellmere.MainWindow (app);
@@ -413,20 +410,8 @@ private async void refused_and_warned (Cellmere.Application app) {
     assert (!window.sheet_view.state.is_open);
     refused.destroy ();
 
-    window.open_file (File.new_for_path (rich));
-    yield settle (1500);
-    assert (window.sheet_view.state.rich_text);
-    var before = bytes_of (File.new_for_path (rich));
-    window.save_to.begin (rich, true);
-    var warning = yield dialog_on_screen ();
-    yield settle (400);
-    screenshot (warning, "rich-text-warning");
-    warning.response (0);   // Cancel, Save Anyway
-    yield settle (300);
-    assert (bytes_of (File.new_for_path (rich)).compare (before) == 0);
     window.force_close ();
     FileUtils.remove (path);
-    FileUtils.remove (rich);
     DirUtils.remove (folder);
 }
 

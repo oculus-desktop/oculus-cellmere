@@ -279,13 +279,19 @@ fn advanced_filter_and_chart_data_parameters_are_accepted() {
 }
 
 #[test]
-fn mixed_formatting_inside_a_cell_is_reported() {
+fn mixed_formatting_inside_a_cell_is_shown_and_saved() {
     let mut b = Workbench::new();
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/rich-text.xlsx");
     b.open(path, json!({})).unwrap();
-    assert_eq!(b.state()["richText"], true);
-    b.new_workbook(None).unwrap();
-    assert_eq!(b.state()["richText"], false);
+    let cell = shown(&mut b, 0, 0).unwrap();
+    assert_eq!(cell["t"], ".Alabama");
+    assert_eq!(cell["runs"][1], json!([1, 7, {"bold": true}]));
+    let saved = std::env::temp_dir().join(format!("cellmere-runs-{}.xlsx", std::process::id()));
+    b.run("cm.save", json!({"path": saved})).unwrap();
+    let mut again = Workbench::new();
+    again.open(saved.to_str().unwrap(), json!({})).unwrap();
+    assert_eq!(shown(&mut again, 0, 0).unwrap()["runs"][1], json!([1, 7, {"bold": true}]));
+    std::fs::remove_file(saved).unwrap();
 }
 
 #[test]

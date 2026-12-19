@@ -179,6 +179,36 @@ fn fill_of(wb: &Workbook, st: &Style, cfl: Option<&CfLook>) -> Option<String> {
     }
 }
 
+/// The parts of a text cell that have their own font, as `[startByte, length, {overrides}]`, while
+/// what the cell shows is the text they describe.
+fn runs(wb: &Workbook, sh: &Sheet, at: CellRef, value: &CellValue, shown: &str) -> Option<Value> {
+    let cell = sh.cell_runs.get(&at)?;
+    let CellValue::Text(text) = value else { return None };
+    if shown != &text[..] || !cell.valid_for(text) {
+        return None;
+    }
+    let list = cell.runs.iter().map(|run| {
+        let f = &run.font;
+        let mut font = serde_json::Map::new();
+        let mut put = |name: &str, value: Option<Value>| {
+            if let Some(value) = value {
+                font.insert(name.to_owned(), value);
+            }
+        };
+        put("font", f.name.clone().map(Value::from));
+        put("size", f.size.map(Value::from));
+        put("bold", f.bold.map(Value::from));
+        put("italic", f.italic.map(Value::from));
+        put("underline", f.underline.map(|u| (u != Underline::None).into()));
+        put("strike", f.strike.map(Value::from));
+        // "Automatic" in a run means black again, whatever the cell's own colour.
+        put("color", f.color.map(|c| c.resolve(&wb.theme).map_or_else(|| "#000000".into(), |rgb| hex(rgb).into())));
+        put("vert", f.vert.map(|v| format!("{v:?}").to_lowercase().into()));
+        json!([run.start, run.len, font])
+    });
+    Some(list.collect::<Vec<_>>().into())
+}
+
 struct Pane {
     r0: u32,
     c0: u32,
@@ -260,6 +290,7 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         };
         let hidden = cfl.as_ref().is_some_and(|l| l.hide_value);
         let shown = display(&wb, sh, at, &value, &style, width, digit_width);
+        let runs = runs(&wb, sh, at, &value, &shown.text);
         let json_style = style_json(&wb, &style, fill_of(&wb, &style, cfl.as_ref()));
         let id = *style_ids.entry(json_style.to_string()).or_insert_with(|| {
             styles.push(json_style);
@@ -269,6 +300,9 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         if let Some(o) = cell.as_object_mut() {
             if !hidden && !shown.text.is_empty() {
                 o.insert("t".into(), shown.text.into());
+            }
+            if let Some(runs) = runs.filter(|_| !hidden) {
+                o.insert("runs".into(), runs);
             }
             if shown.numeric {
                 o.insert("n".into(), true.into());

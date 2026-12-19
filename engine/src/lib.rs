@@ -9,7 +9,6 @@
 pub mod filter;
 pub mod macros;
 pub mod region;
-pub mod rich;
 pub mod save;
 pub mod session;
 pub mod view;

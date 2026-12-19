@@ -39,8 +39,6 @@ namespace Cellmere.Engine {
         public bool dirty = false;
         public bool read_only = false;
         public bool has_macros = false;
-        /** The file read had mixed formatting inside cells, which a save cannot keep. */
-        public bool rich_text = false;
         public bool macros_enabled = false;
         public bool macro_running = false;
         public bool can_undo = false;
@@ -81,7 +79,6 @@ namespace Cellmere.Engine {
             dirty = o.get_boolean_member ("dirty");
             read_only = o.get_boolean_member ("readOnly");
             has_macros = o.get_boolean_member ("macros");
-            rich_text = o.get_boolean_member ("richText");
             macros_enabled = o.get_boolean_member ("macrosEnabled");
             macro_running = o.get_boolean_member ("macroRunning");
             can_undo = !o.get_null_member ("undo");
@@ -191,6 +188,8 @@ namespace Cellmere.Engine {
         /** A header cell with a filter button, and whether its column is filtering. */
         public bool has_filter;
         public bool filtered;
+        /** Parts of the text with their own font: `[startByte, length, {overrides}]`. */
+        public Json.Array? runs;
     }
 
     /** An object placed on the sheet: anchored to a cell, with an offset and a size in points. */
@@ -288,6 +287,9 @@ namespace Cellmere.Engine {
                 cell.link = c.has_member ("link");
                 cell.has_filter = c.has_member ("filter");
                 cell.filtered = c.get_boolean_member_with_default ("filter", false);
+                if (c.has_member ("runs")) {
+                    cell.runs = c.get_array_member ("runs");
+                }
                 cells.insert (key (cell.row, cell.col), cell);
             });
             Range[] merged = {};

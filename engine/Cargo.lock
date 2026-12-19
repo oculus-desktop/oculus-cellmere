@@ -143,10 +143,8 @@ dependencies = [
  "gridcraft-chart",
  "gridcraft-engine",
  "gridcraft-vba",
- "gridcraft-xlsx",
  "oculus-craft-ffi",
  "serde_json",
- "zip",
 ]
 
 [[package]]
@@ -647,7 +645,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-calc"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -660,7 +658,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-chart"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "gridcraft-calc",
  "gridcraft-core",
@@ -672,7 +670,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-core"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "chrono",
  "js-sys",
@@ -683,7 +681,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-engine"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "craft-csv",
  "craft-gridcraft-format",
@@ -709,7 +707,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-formula"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "gridcraft-core",
  "serde",
@@ -719,7 +717,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-functions"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "gridcraft-core",
  "regex",
@@ -728,7 +726,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-math"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "ratex-font",
  "ratex-layout",
@@ -739,7 +737,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-model"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -754,7 +752,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-numfmt"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "gridcraft-core",
 ]
@@ -762,7 +760,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-pdf"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "craft-pdf",
  "craft-stream-codecs",
@@ -775,7 +773,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-vba"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "chrono",
  "gridcraft-chart",
@@ -798,7 +796,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-xlsx"
 version = "0.20.0"
-source = "git+https://github.com/oculus-desktop/gridcraft?rev=ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270#ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270"
+source = "git+https://github.com/oculus-desktop/gridcraft?rev=8a348d5a900c57ae93654e50dab90f6238c98180#8a348d5a900c57ae93654e50dab90f6238c98180"
 dependencies = [
  "craft-cfb",
  "craft-csv",

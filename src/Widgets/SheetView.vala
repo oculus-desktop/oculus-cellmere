@@ -2068,6 +2068,55 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         popover.popup ();
     }
 
+    // The fonts of parts of a cell's text, over the cell's own.
+    private static void add_runs (Pango.AttrList attributes, Engine.Cell cell, double zoom) {
+        cell.runs.foreach_element ((a, i, element) => {
+            var run = element.get_array ();
+            var start = (uint) run.get_int_element (0);
+            var end = start + (uint) run.get_int_element (1);
+            var font = run.get_object_element (2);
+            Pango.Attribute[] found = {};
+            if (font.has_member ("font")) {
+                var family = font.get_string_member ("font");
+                found += Pango.attr_family_new (family == "Calibri" ? "Calibri, Carlito, sans-serif" : family + ", sans-serif");
+            }
+            var size = font.has_member ("size") ? font.get_double_member ("size") : cell.style.size;
+            var vert = font.has_member ("vert") ? font.get_string_member ("vert") : "baseline";
+            var pixels = size * 96.0 / 72.0 * zoom;
+            if (vert != "baseline") {
+                found += Pango.attr_rise_new ((int) (pixels * (vert == "superscript" ? 0.35 : -0.15) * Pango.SCALE));
+                pixels *= 0.65;
+            }
+            if (font.has_member ("size") || vert != "baseline") {
+                found += new Pango.AttrSize.with_absolute ((int) (pixels * Pango.SCALE));
+            }
+            if (font.has_member ("bold")) {
+                found += Pango.attr_weight_new (font.get_boolean_member ("bold") ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
+            }
+            if (font.has_member ("italic")) {
+                found += Pango.attr_style_new (font.get_boolean_member ("italic") ? Pango.Style.ITALIC : Pango.Style.NORMAL);
+            }
+            if (font.has_member ("underline")) {
+                found += Pango.attr_underline_new (font.get_boolean_member ("underline") ? Pango.Underline.SINGLE : Pango.Underline.NONE);
+            }
+            if (font.has_member ("strike")) {
+                found += Pango.attr_strikethrough_new (font.get_boolean_member ("strike"));
+            }
+            if (font.has_member ("color")) {
+                var rgb = Gdk.RGBA ();
+                rgb.parse (font.get_string_member ("color"));
+                found += Pango.attr_foreground_new ((uint16) (rgb.red * 65535), (uint16) (rgb.green * 65535),
+                                                    (uint16) (rgb.blue * 65535));
+            }
+            foreach (unowned var attribute in found) {
+                var copy = attribute.copy ();
+                copy.start_index = start;
+                copy.end_index = end;
+                attributes.change ((owned) copy);
+            }
+        });
+    }
+
     private void draw_text (Gtk.Snapshot snapshot, Engine.Cell cell, Graphene.Rect r, bool may_spill, double icon_space) {
         var style = cell.style;
         var z = zoom_factor;
@@ -2076,13 +2125,16 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
         var layout = create_pango_layout (cell.text);
         layout.set_font_description (font);
-        if (style.underline || style.strike || cell.link) {
+        if (style.underline || style.strike || cell.link || cell.runs != null) {
             var attributes = new Pango.AttrList ();
             if (style.underline || cell.link) {
                 attributes.insert (Pango.attr_underline_new (Pango.Underline.SINGLE));
             }
             if (style.strike) {
                 attributes.insert (Pango.attr_strikethrough_new (true));
+            }
+            if (cell.runs != null) {
+                add_runs (attributes, cell, z);
             }
             layout.set_attributes (attributes);
         }

@@ -757,17 +757,9 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         if (extension != "xlsm" && sheet_view.state.has_macros) {
             heading = _("Save without the macros?");
             body = _("Only a .xlsm file can hold this workbook’s macros.");
+            return true;
         }
-        if (sheet_view.state.rich_text) {
-            var runs = _("Some cells in this workbook format parts of their text differently. Cellmere cannot keep that yet: each cell is saved with one style, so some text may become hard to read or invisible. Save under another name to keep the original as it is.");
-            if (heading == "") {
-                heading = _("Save without the mixed formatting inside cells?");
-                body = runs;
-            } else {
-                body += "\n\n" + runs;
-            }
-        }
-        return heading != "";
+        return false;
     }
 
     private static string path_arg (string path) {
@@ -812,8 +804,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
     /** Whether Save would write to the workbook's own file without asking anything. */
     public bool can_save_in_place () {
         var state = sheet_view.state;
-        return !recovered && !state.read_only && !state.rich_text && state.path != null
-               && extension_of (state.path) == "xlsm";
+        return !recovered && !state.read_only && state.path != null && extension_of (state.path) == "xlsm";
     }
 
     /** Opens a copy left behind by a session that did not finish; Save asks where to keep it. */

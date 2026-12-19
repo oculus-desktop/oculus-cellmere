@@ -3,7 +3,7 @@ cargo = find_program('cargo')
 
 engine_lib = custom_target(
     'cellmere-engine',
-    input: ['Cargo.toml', 'src/filter.rs', 'src/lib.rs', 'src/macros.rs', 'src/region.rs', 'src/rich.rs', 'src/save.rs', 'src/session.rs', 'src/view.rs'],
+    input: ['Cargo.toml', 'src/filter.rs', 'src/lib.rs', 'src/macros.rs', 'src/region.rs', 'src/save.rs', 'src/session.rs', 'src/view.rs'],
     output: 'libcellmere_engine.so',
     command: [
         find_program('sh'), '-c',
