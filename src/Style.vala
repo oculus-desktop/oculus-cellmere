@@ -4,6 +4,14 @@
  */
 
 namespace Cellmere.Style {
+    /**
+     * The header bar colour. The dark shade is the AppStream branding colour; the light shade is the branding
+     * colour darkened only where the store colour has too little contrast with white text (WCAG AA).
+     */
+    public OculusCraft.Brand brand () {
+        return new OculusCraft.Brand ("#6cc18f", "#185c37");
+    }
+
     /** Loads the app's CSS (the shared rules come from liboculuscraft). Call once the display exists. */
     public void load () {
         OculusCraft.Style.load ("cellmere", """
@@ -34,6 +42,13 @@ namespace Cellmere.Style {
                 min-height: 0;
                 padding: 3px 12px;
             }
-        """);
+
+            /* The sheet on screen stands out: accent wash and bar, bold name. */
+            .cellmere-tabs .linked > button.toggle:checked {
+                background-color: alpha(@accent_color, 0.3);
+                box-shadow: inset 0 -3px 0 @accent_color;
+                font-weight: bold;
+            }
+        """, brand ());
     }
 }

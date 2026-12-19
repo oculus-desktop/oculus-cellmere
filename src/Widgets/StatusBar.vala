@@ -4,50 +4,23 @@
  */
 
 // Under the grid: the sheet tabs, then the sum, average and count of the selection, and the zoom.
-public class Cellmere.StatusBar : Gtk.Box {
+public class Cellmere.StatusBar : OculusCraft.StatusBar {
     private SheetView sheet;
     private Gtk.Label totals = new Gtk.Label ("") { ellipsize = Pango.EllipsizeMode.START };
-    private Gtk.Button percent;
     private uint pending = 0;
     private string asked = "";
 
     public StatusBar (SheetView sheet, Gtk.Widget tabs) {
+        base (tabs);
         this.sheet = sheet;
-        spacing = 12;
         add_css_class ("cellmere-status-bar");
-        tabs.hexpand = true;
-        append (tabs);
         totals.add_css_class (Granite.CssClass.NUMERIC);
-        append (totals);
-
-        var zoom = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-        var out_button = new Gtk.Button.from_icon_name ("zoom-out-symbolic") {
-            action_name = "win.zoom-out",
-            css_classes = { "flat" },
-            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-out", _("Zoom Out"))
-        };
-        out_button.update_property (Gtk.AccessibleProperty.LABEL, _("Zoom Out"), -1);
-        percent = new Gtk.Button.with_label ("100%") {
-            action_name = "win.zoom-reset",
-            css_classes = { "flat" },
-            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-reset", _("Reset Zoom"))
-        };
-        percent.add_css_class (Granite.CssClass.NUMERIC);
-        var in_button = new Gtk.Button.from_icon_name ("zoom-in-symbolic") {
-            action_name = "win.zoom-in",
-            css_classes = { "flat" },
-            tooltip_markup = OculusCraft.Application.accel_tooltip ("win.zoom-in", _("Zoom In"))
-        };
-        in_button.update_property (Gtk.AccessibleProperty.LABEL, _("Zoom In"), -1);
-        zoom.append (out_button);
-        zoom.append (percent);
-        zoom.append (in_button);
-        append (zoom);
+        add_extra (totals);
     }
 
     public void sync () {
         var state = sheet.state;
-        percent.label = "%d%%".printf (state.zoom);
+        zoom.percent = state.zoom;
         var key = new StringBuilder ();
         key.append_printf ("%d:%lld", state.sheet, state.generation);
         var many = state.ranges.length > 1;

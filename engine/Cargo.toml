@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 # GridCraft (MIT OR Apache-2.0), from our copy of the branch that adds VBA through tiny-vba
 # (see THIRD-PARTY.md). Pinned to an exact commit: bump deliberately and re-run `cargo test`.
 [dependencies]
-oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "d52c0e00141cfa7178b5fff5a848e08c1fb71c0c" }
+oculus-craft-ffi = { git = "https://github.com/oculus-desktop/oculus-craft", rev = "19c37186595fcac113729b8454c077d552e12054" }
 gridcraft-engine = { git = "https://github.com/oculus-desktop/gridcraft", rev = "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270" }
 gridcraft-chart = { git = "https://github.com/oculus-desktop/gridcraft", rev = "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270" }
 gridcraft-vba = { git = "https://github.com/oculus-desktop/gridcraft", rev = "ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270" }

@@ -10,75 +10,40 @@ public class Cellmere.FormatBar : Gtk.Box {
     /** Hands keyboard focus back to the sheet after a choice. */
     public signal void done ();
 
-    private bool syncing = false;
-    private Gtk.DropDown font_dropdown;
-    private Gtk.StringList font_names = new Gtk.StringList (null);
+    private OculusCraft.FormatControls controls = new OculusCraft.FormatControls ("cellmere");
+    private OculusCraft.FontPicker fonts;
     private Gtk.SpinButton size_spin;
     private Gtk.ToggleButton bold_button;
     private Gtk.ToggleButton italic_button;
     private Gtk.ToggleButton underline_button;
     private Gtk.ToggleButton wrap_button;
-    private Gtk.ToggleButton[] align_buttons = {};
+    private OculusCraft.AlignmentGroup alignment_group;
     private Gtk.DropDown number_dropdown;
 
     private const string[] ALIGNMENTS = { "left", "center", "right" };
     private const string[] FORMATS = { "General", "Number", "Currency", "Accounting", "Short Date", "Long Date",
                                        "Time", "Percentage", "Fraction", "Scientific", "Text" };
+    private const string[] CODES = { "General", "0.00", "\"$\"#,##0.00", "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\);_(\"$\"* \"-\"??_);_(@_)",
+                                     "m/d/yyyy", "[$-F800]dddd, mmmm dd, yyyy", "[$-F400]h:mm:ss AM/PM", "0.00%",
+                                     "# ?/?", "0.00E+00", "@" };
 
     construct {
         orientation = Gtk.Orientation.VERTICAL;
+        controls.command.connect ((name, params_json) => command (name, params_json));
+        controls.done.connect (() => done ());
 
-        var wrap = new Adw.WrapBox () {
-            margin_start = 6,
-            margin_end = 6,
-            margin_top = 4,
-            margin_bottom = 4,
-            child_spacing = 12,
-            line_spacing = 4
-        };
+        var wrap = controls.wrap_row ();
 
+        wrap.child_spacing = 6;
         wrap.append (menu_button (_("Insert"), null, insert_menu ()));
 
-        var families = new GenericArray<string> ();
-        Pango.FontFamily[] found;
-        get_pango_context ().list_families (out found);
-        foreach (var family in found) {
-            families.add (family.get_name ());
-        }
-        families.sort ((a, b) => a.collate (b));
-        for (int i = 0; i < families.length; i++) {
-            font_names.append (families[i]);
-        }
-        font_dropdown = new Gtk.DropDown (font_names, new Gtk.PropertyExpression (typeof (Gtk.StringObject), null, "string")) {
-            tooltip_text = _("Font"),
-            enable_search = true,
-            width_request = 170
-        };
-        font_dropdown.update_property (Gtk.AccessibleProperty.LABEL, _("Font"), -1);
-        font_dropdown.notify["selected"].connect (() => {
-            var item = font_dropdown.selected_item as Gtk.StringObject;
-            if (!syncing && item != null) {
-                command ("home.fontName", string_params ("name", item.string));
-                done ();
-            }
-        });
+        fonts = controls.font_picker ("home.fontName");
+        fonts.use_installed ();
+        size_spin = controls.size_spin ("home.fontSize");
 
-        size_spin = new Gtk.SpinButton.with_range (6, 96, 1) {
-            value = 11,
-            tooltip_text = _("Font Size"),
-            focus_on_click = false,
-            width_chars = 3
-        };
-        size_spin.update_property (Gtk.AccessibleProperty.LABEL, _("Font Size"), -1);
-        size_spin.value_changed.connect (() => {
-            if (!syncing) {
-                command ("home.fontSize", "{\"size\":%d}".printf ((int) size_spin.value));
-                done ();
-            }
-        });
-
+        fonts.widget.width_request = 112;
         var face = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        face.append (font_dropdown);
+        face.append (fonts.widget);
         face.append (size_spin);
         wrap.append (face);
         wrap.append (separator ());
@@ -93,22 +58,19 @@ public class Cellmere.FormatBar : Gtk.Box {
         wrap.append (character);
 
         var colors = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-        colors.append (color_button (_("Text Colour"), "home.fontColor", { 0, 0, 0, 1 }));
-        colors.append (color_button (_("Fill Colour"), "home.fillColor", { 1, 1, 0, 1 }));
+        colors.append (controls.color_button (_("Text Colour"), "home.fontColor", { 0, 0, 0, 1 }, true));
+        colors.append (controls.color_button (_("Fill Colour"), "home.fillColor", { 1, 1, 0, 1 }, true));
         var no_fill = plain ("edit-clear-symbolic", _("No Fill"), "home.fillColor", "{\"color\":\"none\"}");
         colors.append (no_fill);
         wrap.append (colors);
         wrap.append (separator ());
 
-        var alignment = linked ();
         string[] icons = { "format-justify-left-symbolic", "format-justify-center-symbolic", "format-justify-right-symbolic" };
         string[] names = { _("Align Left"), _("Centre"), _("Align Right") };
+        string?[] actions = { null, null, null };
         string[] commands = { "home.alignLeft", "home.alignCenter", "home.alignRight" };
-        for (int i = 0; i < ALIGNMENTS.length; i++) {
-            var button = toggle (icons[i], names[i], null, commands[i]);
-            align_buttons += button;
-            alignment.append (button);
-        }
+        alignment_group = controls.alignment (ALIGNMENTS, icons, names, actions, commands);
+        var alignment = alignment_group.widget;
         wrap.append (alignment);
         wrap.append (separator ());
 
@@ -126,12 +88,12 @@ public class Cellmere.FormatBar : Gtk.Box {
                                   _("Text"), _("Custom") };
         number_dropdown = new Gtk.DropDown.from_strings (format_names) {
             tooltip_text = _("Number Format"),
-            width_request = 130
+            width_request = 110
         };
         number_dropdown.update_property (Gtk.AccessibleProperty.LABEL, _("Number Format"), -1);
         number_dropdown.notify["selected"].connect (() => {
             var index = (int) number_dropdown.selected;
-            if (!syncing && index >= 0 && index < FORMATS.length) {
+            if (!controls.syncing && index >= 0 && index < FORMATS.length) {
                 command ("home.numberFormat", string_params ("format", FORMATS[index]));
                 done ();
             }
@@ -146,43 +108,50 @@ public class Cellmere.FormatBar : Gtk.Box {
         numbers.append (digits);
         wrap.append (numbers);
 
+        var sum = controls.menu_button ("Σ", null, _("AutoSum"), autosum_menu ());
+        wrap.append (sum);
+
         append (wrap);
         append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
     }
 
     /** Shows the formatting of the active cell. */
     public void sync (Engine.WorkbookState state) {
-        syncing = true;
+        controls.syncing = true;
         // A workbook's font is shown by name even when it is not installed.
-        uint at = 0;
-        while (at < font_names.get_n_items () && font_names.get_string (at) != state.font) {
-            at++;
-        }
-        if (at == font_names.get_n_items () && state.font != "") {
-            font_names.append (state.font);
-        }
-        if (at < font_names.get_n_items ()) {
-            font_dropdown.selected = at;
-        }
+        fonts.show (state.font);
         size_spin.value = state.font_size;
         bold_button.active = state.bold;
         italic_button.active = state.italic;
         underline_button.active = state.underline;
         wrap_button.active = state.wrap;
-        for (int i = 0; i < ALIGNMENTS.length; i++) {
-            align_buttons[i].active = state.align == ALIGNMENTS[i];
-        }
+        alignment_group.show (state.align);
         number_dropdown.selected = format_index (state.number_format);
-        syncing = false;
+        controls.syncing = false;
     }
 
     // The drop-down entry a format code belongs to; the last entry is Custom.
-    private static uint format_index (string code) {
+    public static uint format_index (string code) {
         if (code == "General" || code == "") {
             return 0;
         }
-        if (code == "@") {
-            return 10;
+        // The codes the engine gives these names, and what typing a date or time produces.
+        for (uint i = 0; i < CODES.length; i++) {
+            if (code == CODES[i]) {
+                return i;
+            }
+        }
+        if (code.has_prefix ("m/d/y")) {
+            return 4;
+        }
+        if (code.has_prefix ("h:mm") || code.has_prefix ("[$-F400]")) {
+            return 6;
+        }
+        if (code.has_prefix ("[$-F800]")) {
+            return 5;
+        }
+        if (code.has_prefix ("\"$\"")) {
+            return 2;
         }
         if (code.has_suffix ("%")) {
             return 7;
@@ -197,94 +166,31 @@ public class Cellmere.FormatBar : Gtk.Box {
     }
 
     private static string string_params (string name, string value) {
-        var b = new Json.Builder ();
-        b.begin_object ().set_member_name (name).add_string_value (value).end_object ();
-        return Json.to_string (b.get_root (), false);
+        return OculusCraft.FormatControls.string_params (name, value);
     }
 
     private Gtk.Widget separator () {
-        return new Gtk.Separator (Gtk.Orientation.VERTICAL);
+        return controls.separator ();
     }
 
     private Gtk.Box linked () {
-        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-        box.add_css_class ("linked");
-        return box;
+        return controls.group ();
     }
 
     private Gtk.ToggleButton toggle (string icon, string label, string? action, string engine_command) {
-        var button = new Gtk.ToggleButton () {
-            icon_name = icon,
-            css_classes = { "flat" },
-            focus_on_click = false,
-            tooltip_markup = action != null ? OculusCraft.Application.accel_tooltip (action, label) : label
-        };
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        // Not "toggled": that also fires when the button follows the cell.
-        button.clicked.connect (() => {
-            if (!syncing) {
-                command (engine_command, null);
-                done ();
-            }
-        });
-        return button;
+        return controls.toggle (icon, label, action, engine_command);
     }
 
     private Gtk.Button plain (string icon, string label, string engine_command, string? params_json) {
-        var button = new Gtk.Button.from_icon_name (icon) {
-            css_classes = { "flat" },
-            focus_on_click = false,
-            tooltip_text = label
-        };
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        button.clicked.connect (() => {
-            command (engine_command, params_json);
-            done ();
-        });
-        return button;
+        return controls.plain (icon, label, null, engine_command, params_json);
     }
 
     private Gtk.Button text_button (string text, string label, string engine_command) {
-        var button = new Gtk.Button.with_label (text) {
-            css_classes = { "flat" },
-            focus_on_click = false,
-            tooltip_text = label
-        };
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        button.clicked.connect (() => {
-            command (engine_command, null);
-            done ();
-        });
-        return button;
-    }
-
-    private Gtk.ColorDialogButton color_button (string label, string engine_command, Gdk.RGBA initial) {
-        var button = new Gtk.ColorDialogButton (new Gtk.ColorDialog () { title = label, with_alpha = false }) {
-            tooltip_text = label,
-            rgba = initial
-        };
-        button.add_css_class ("cellmere-swatch");
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        button.notify["rgba"].connect (() => {
-            Gdk.RGBA? c = button.get_rgba ();
-            if (!syncing && c != null) {
-                command (engine_command, string_params ("color", "#%02X%02X%02X".printf (
-                    (int) Math.round (c.red * 255), (int) Math.round (c.green * 255), (int) Math.round (c.blue * 255))));
-                done ();
-            }
-        });
-        return button;
+        return controls.text_button (text, label, engine_command);
     }
 
     private Gtk.MenuButton menu_button (string label, string? tooltip, GLib.Menu menu) {
-        var button = new Gtk.MenuButton () {
-            css_classes = { "flat" },
-            label = label,
-            tooltip_text = tooltip ?? label,
-            menu_model = menu
-        };
-        button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-        return button;
+        return controls.menu_button (label, null, tooltip, menu);
     }
 
     private static GLib.Menu insert_menu () {
@@ -292,10 +198,37 @@ public class Cellmere.FormatBar : Gtk.Box {
         menu.append (_("Rows Above"), "win.insert-rows");
         menu.append (_("Columns Left"), "win.insert-columns");
         menu.append (_("New Sheet"), "win.insert-sheet");
+        var objects = new GLib.Menu ();
+        objects.append_submenu (_("Chart"), chart_menu ());
+        objects.append (_("WordArt…"), "win.insert-word-art");
+        menu.append_section (null, objects);
         var removal = new GLib.Menu ();
         removal.append (_("Delete Rows"), "win.delete-rows");
         removal.append (_("Delete Columns"), "win.delete-columns");
         menu.append_section (null, removal);
+        return menu;
+    }
+
+    public static GLib.Menu chart_menu () {
+        var menu = new GLib.Menu ();
+        menu.append (_("Recommended Chart"), "win.recommended-chart");
+        string[] types = { "column", "bar", "line", "area", "pie", "doughnut", "scatter" };
+        string[] names = { _("Column"), _("Bar"), _("Line"), _("Area"), _("Pie"), _("Doughnut"), _("Scatter") };
+        var kinds = new GLib.Menu ();
+        for (int i = 0; i < types.length; i++) {
+            kinds.append (names[i], "win.chart::" + types[i]);
+        }
+        menu.append_section (null, kinds);
+        return menu;
+    }
+
+    public static GLib.Menu autosum_menu () {
+        var menu = new GLib.Menu ();
+        string[] functions = { "sum", "average", "count", "max", "min" };
+        string[] names = { _("Sum"), _("Average"), _("Count Numbers"), _("Maximum"), _("Minimum") };
+        for (int i = 0; i < functions.length; i++) {
+            menu.append (names[i], "win.autosum::" + functions[i]);
+        }
         return menu;
     }
 

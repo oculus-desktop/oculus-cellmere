@@ -63,6 +63,24 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
     private Gtk.Text editor = new Gtk.Text ();
     private bool editing = false;
+    /** The edit began by typing over the cell, so the arrow keys enter it and move on, as in Excel. */
+    private bool quick_edit = false;
+    /** The cell and anchor the arrow keys are pointing at while a formula is typed. */
+    private int arrow_row = 0;
+    private int arrow_col = 0;
+    private int arrow_from_row = 0;
+    private int arrow_from_col = 0;
+
+    /** What Copy or Cut took, outlined until the sheet changes. */
+    private Engine.Range copied = Engine.Range ();
+    private int copied_sheet = -1;
+    private int64 copied_generation = -1;
+
+    /** Widths this view chose for columns, so they may widen again ("sheet:column"). */
+    private HashTable<string, int64?> auto_widths = new HashTable<string, int64?> (str_hash, str_equal);
+
+    private int hover_col = -1;
+    private int hover_row = -1;
     private int edit_sheet = 0;
     private int edit_row = 0;
     private int edit_col = 0;
@@ -88,6 +106,13 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
     private HashTable<string, Json.Array> charts = new HashTable<string, Json.Array> (str_hash, str_equal);
     private HashTable<string, int64?> chart_ages = new HashTable<string, int64?> (str_hash, str_equal);
+    /** Render nodes of charts and sparklines, kept between frames: a scroll or zoom only moves them. */
+    private OculusCraft.NodeCache nodes = new OculusCraft.NodeCache (256);
+    /** How many chart and sparkline render nodes are retained (for tests). */
+    public uint cached_nodes {
+        get { return nodes.count; }
+    }
+
     private GenericSet<string> charts_pending = new GenericSet<string> (str_hash, str_equal);
 
     private Gtk.Adjustment? _hadjustment;
@@ -147,9 +172,25 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         editor_keys.propagation_phase = Gtk.PropagationPhase.CAPTURE;
         editor_keys.key_pressed.connect (on_editor_key);
         editor.add_controller (editor_keys);
+        var editor_click = new Gtk.GestureClick () { propagation_phase = Gtk.PropagationPhase.CAPTURE };
+        editor_click.pressed.connect (() => { quick_edit = false; });
+        editor.add_controller (editor_click);
 
         input.set_client_widget (this);
         input.commit.connect ((text) => begin_edit (text));
+        // Shift+Space selects rows, so it is taken before the input method turns it into a space.
+        var chords = new Gtk.EventControllerKey () { propagation_phase = Gtk.PropagationPhase.CAPTURE };
+        chords.key_pressed.connect ((key, code, mods) => {
+            if (editing || !state.is_open || key != Gdk.Key.space || !(Gdk.ModifierType.SHIFT_MASK in mods)
+                || Gdk.ModifierType.CONTROL_MASK in mods) {
+                return false;
+            }
+            run.begin ("selection.row");
+            return true;
+        });
+        add_controller (chords);
+        OculusCraft.Style.add_context_menu_keys (this, show_context_menu_at_selection);
+
         var keys = new Gtk.EventControllerKey ();
         keys.set_im_context (input);
         keys.key_pressed.connect (on_key);
@@ -184,7 +225,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                        : column_edge (x, y) >= 0 ? "col-resize" : row_edge (x, y) >= 0 ? "row-resize"
                        : on_fill_handle (x, y) ? "crosshair" : null);
             set_cursor_from_name (name);
+            hover (state.is_open && y < header_height () && x >= header_width () ? column_at (x) : -1,
+                   state.is_open && x < header_width () && y >= header_height () ? row_at (y) : -1);
         });
+        motion.leave.connect (() => hover (-1, -1));
         add_controller (motion);
 
         var zoom = new Gtk.EventControllerScroll (Gtk.EventControllerScrollFlags.VERTICAL);
@@ -366,6 +410,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
     // --- clipboard and links ----------------------------------------------------------------
 
+    private void hover (int col, int row) {
+        if (col != hover_col || row != hover_row) {
+            hover_col = col;
+            hover_row = row;
+            queue_draw ();
+        }
+    }
+
     public async void copy (bool cut = false) {
         var result = yield run (cut ? "edit.cut" : "edit.copy", "{\"html\":true}");
         if (!result.ok || result.value == null) {
@@ -378,6 +430,18 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             kinds += new Gdk.ContentProvider.for_bytes ("text/html", new Bytes (o.get_string_member ("html").data));
         }
         get_clipboard ().set_content (new Gdk.ContentProvider.union (kinds));
+        if (state.ranges.length > 0) {
+            copied = state.ranges[0];
+            copied_sheet = state.sheet;
+            copied_generation = state.generation;
+            queue_draw ();
+        }
+    }
+
+    /** The range outlined as copied, in A1 form, or null. */
+    public string? copied_range () {
+        return copied_generation == state.generation && state.is_open
+               ? Refs.range (copied.r0, copied.c0, copied.r1, copied.c1) : null;
     }
 
     public async void paste () {
@@ -407,8 +471,85 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
     }
 
+    /** The Menu key and Shift+F10: the menu for the selected object or cells, beside the active one. */
+    public void show_context_menu_at_selection () {
+        if (!state.is_open || editing) {
+            return;
+        }
+        var art = art_by_id (art_selected);
+        if (art != null) {
+            var r = art_rect (art);
+            popup_menu (object_menu (), r.origin.x + r.size.width / 2, r.origin.y + r.size.height / 2);
+            return;
+        }
+        scroll_to_cell (state.row, state.col);
+        var cell = cell_rect (state.row, state.col, state.row, state.col);
+        var whole_columns = state.ranges.length > 0 && state.ranges[0].r0 == 0 && state.ranges[0].r1 >= rows.count - 1;
+        var whole_rows = state.ranges.length > 0 && state.ranges[0].c0 == 0 && state.ranges[0].c1 >= columns.count - 1;
+        popup_menu (cell_menu (whole_columns, whole_rows), cell.origin.x + cell.size.width / 2,
+                    cell.origin.y + cell.size.height);
+    }
+
+    private static GLib.Menu section (GLib.Menu menu, string[] labels, string[] actions) {
+        var part = new GLib.Menu ();
+        for (int i = 0; i < labels.length; i++) {
+            part.append (labels[i], actions[i]);
+        }
+        menu.append_section (null, part);
+        return part;
+    }
+
+    private static GLib.Menu object_menu () {
+        var menu = new GLib.Menu ();
+        section (menu, { _("Format WordArt…"), _("Select Chart Data…"), _("Delete Object") },
+                 { "win.format-word-art", "win.select-chart-data", "win.delete-object" });
+        return menu;
+    }
+
+    private static GLib.Menu cell_menu (bool whole_columns, bool whole_rows) {
+        var menu = new GLib.Menu ();
+        section (menu, { _("Cut"), _("Copy"), _("Paste"), _("Clear Contents") },
+                 { "win.cut", "win.copy", "win.paste", "win.clear" });
+        if (!whole_columns) {
+            section (menu, { _("Insert Rows"), _("Delete Rows"), _("Row Height…"), _("Hide Rows"), _("Unhide Rows") },
+                     { "win.insert-rows", "win.delete-rows", "win.row-height", "win.hide-rows", "win.unhide-rows" });
+        }
+        if (!whole_rows) {
+            section (menu, { _("Insert Columns"), _("Delete Columns"), _("Column Width…"), _("Hide Columns"),
+                             _("Unhide Columns") },
+                     { "win.insert-columns", "win.delete-columns", "win.column-width", "win.hide-columns",
+                       "win.unhide-columns" });
+        }
+        if (!whole_rows && !whole_columns) {
+            section (menu, { _("Filter by Selected Value"), _("Data Validation…"), _("Open Link") },
+                     { "win.filter-by-value", "win.validation", "win.open-link" });
+        }
+        return menu;
+    }
+
+    private void popup_menu (GLib.Menu menu, double x, double y) {
+        if (context_menu != null) {
+            context_menu.unparent ();
+        }
+        context_menu = new Gtk.PopoverMenu.from_model (menu) { has_arrow = false, halign = Gtk.Align.START };
+        context_menu.set_parent (this);
+        context_menu.pointing_to = { (int) x, (int) y, 1, 1 };
+        context_menu.popup ();
+        context_menu.present ();
+    }
+
     private void show_context_menu (double x, double y) {
         if (!state.is_open || editing || x < header_width () && y < header_height ()) {
+            return;
+        }
+        int part;
+        var art = art_at (x, y, out part);
+        if (art != null) {
+            grab_focus ();
+            art_selected = art.id;
+            art_kind = (art is Engine.WordArt) ? "shape" : "chart";
+            queue_draw ();
+            popup_menu (object_menu (), x, y);
             return;
         }
         var row = row_at (double.max (y, header_height ()));
@@ -427,28 +568,86 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 select (Refs.cell (row, col), Refs.cell (row, col));
             }
         }
-        if (context_menu == null) {
-            var menu = new GLib.Menu ();
-            var clipboard = new GLib.Menu ();
-            clipboard.append (_("Cut"), "win.cut");
-            clipboard.append (_("Copy"), "win.copy");
-            clipboard.append (_("Paste"), "win.paste");
-            clipboard.append (_("Clear Contents"), "win.clear");
-            menu.append_section (null, clipboard);
-            var lines = new GLib.Menu ();
-            lines.append (_("Insert Rows"), "win.insert-rows");
-            lines.append (_("Insert Columns"), "win.insert-columns");
-            lines.append (_("Delete Rows"), "win.delete-rows");
-            lines.append (_("Delete Columns"), "win.delete-columns");
-            menu.append_section (null, lines);
-            var link = new GLib.Menu ();
-            link.append (_("Open Link"), "win.open-link");
-            menu.append_section (null, link);
-            context_menu = new Gtk.PopoverMenu.from_model (menu) { has_arrow = false, halign = Gtk.Align.START };
-            context_menu.set_parent (this);
+        popup_menu (cell_menu (y < header_height (), x < header_width ()), x, y);
+    }
+
+    // --- showing numbers ------------------------------------------------------------------
+
+    private static bool fits_numbers (string command) {
+        return command == "home.numberFormat" || command == "home.percent" || command == "home.comma"
+               || command == "home.increaseDecimal" || command == "home.decreaseDecimal"
+               || command == "home.accounting" || command == "formulas.autoSum" || command == "edit.paste";
+    }
+
+    /** The width in sheet units the widest number of each column in `range` needs, where it does not fit. */
+    private async HashTable<int, int> overflowing (int sheet, Engine.Range range) {
+        var needed = new HashTable<int, int> (direct_hash, direct_equal);
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("sheet").add_int_value (sheet);
+        b.set_member_name ("digitWidth").add_double_value (7.0);
+        b.set_member_name ("panes").begin_array ();
+        add_pane (b, range.r0, range.c0, int.min (range.r1, range.r0 + 500), int.min (range.c1, range.c0 + 100));
+        b.end_array ().end_object ();
+        var reply = yield session.viewport (Json.to_string (b.get_root (), false));
+        if (reply == null) {
+            return needed;
         }
-        context_menu.pointing_to = { (int) x, (int) y, 1, 1 };
-        context_menu.popup ();
+        foreach (unowned var cell in reply.cells.get_values ()) {
+            if (!cell.numeric || cell.text == "" || cell.style.wrap || cell.style.shrink
+                || !range.contains (cell.row, cell.col) || columns.size (cell.col) <= 0) {
+                continue;
+            }
+            var layout = create_pango_layout (cell.text);
+            layout.set_font_description (cell_font (cell.style, 1));
+            int width, height;
+            layout.get_pixel_size (out width, out height);
+            var want = width + 8 + cell.style.indent * 9;
+            // A General number cut to a power of ten has more digits to show.
+            var rounded = "E+" in cell.text;
+            if (cell.text.has_prefix ("#") || want - 2 > columns.size (cell.col) || rounded) {
+                needed.insert (cell.col, int.max (needed.lookup (cell.col), want));
+            }
+        }
+        return needed;
+    }
+
+    /** As Excel does: a column nobody has sized widens to show its numbers instead of ###. */
+    public async void fit_numbers (int sheet, Engine.Range range) {
+        if (sheet != state.sheet) {
+            return;
+        }
+        var needed = yield overflowing (sheet, range);
+        foreach (var col in needed.get_keys ()) {
+            var key = "%d:%d".printf (sheet, col);
+            var before = columns.size (col);
+            if (before != columns.default_size && (auto_widths.lookup (key) == null || auto_widths.lookup (key) != (int64) before)) {
+                continue;
+            }
+            var name = Refs.column_name (col);
+            var cols = "%s:%s".printf (name, name);
+            yield run ("home.autofitColumnWidth", "{\"cols\":\"%s\"}".printf (cols));
+            var still = yield overflowing (sheet, range);
+            var want = int.max (still.lookup (col), (int) before);
+            if (still.contains (col) && want > columns.size (col)) {
+                yield run ("home.columnWidth", "{\"cols\":\"%s\",\"width\":%d}".printf (cols, want));
+            }
+            auto_widths.insert (key, (int64) columns.size (col));
+        }
+    }
+
+    /** What a cell on screen shows. */
+    public string shown_text (int row, int col) {
+        unowned Engine.Cell? cell = view != null ? view.cell (row, col) : null;
+        return cell != null ? cell.text : "";
+    }
+
+    /** The width of a column in sheet units (for tests and the Column Width dialog). */
+    public double column_width (int col) {
+        return columns.size (col);
+    }
+
+    public double row_height (int row) {
+        return rows.size (row);
     }
 
     // --- function names ---------------------------------------------------------------------
@@ -532,13 +731,45 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         configure_adjustments ();
         if (state.row != previous.row || state.col != previous.col) {
             scroll_to_cell (state.row, state.col);
-            update_property (Gtk.AccessibleProperty.DESCRIPTION,
-                             "%s %s".printf (Refs.cell (state.row, state.col), state.edit_text), -1);
+            update_property (Gtk.AccessibleProperty.DESCRIPTION, describe_selection (), -1);
+        }
+        if (!preview && get_mapped () && previous.is_open
+            && (state.row != previous.row || state.col != previous.col || state.sheet != previous.sheet
+                || describe_range () != range_name (previous))) {
+            announce (describe_selection (), Gtk.AccessibleAnnouncementPriority.MEDIUM);
         }
         yield refresh_cells ();
         queue_allocate ();
         queue_draw ();
         state_changed ();
+    }
+
+    private static string range_name (Engine.WorkbookState of) {
+        if (of.ranges.length == 0) {
+            return "";
+        }
+        var r = of.ranges[0];
+        return Refs.range (r.r0, r.c0, r.r1, r.c1);
+    }
+
+    private string describe_range () {
+        return range_name (state);
+    }
+
+    /** The active cell, what it holds and, for more than one cell, the selected range. */
+    private string describe_selection () {
+        var text = "%s %s".printf (Refs.cell (state.row, state.col),
+                                   state.edit_text == "" ? _("blank") : state.edit_text);
+        if (state.ranges.length > 0) {
+            var r = state.ranges[0];
+            if (r.r0 != r.r1 || r.c0 != r.c1) {
+                text += ", " + _("%s selected").printf (describe_range ());
+            }
+        }
+        if (state.sheet >= 0 && state.sheet < state.tabs.length) {
+            text += ", " + state.tabs[state.sheet].name;
+        }
+        return text;
     }
 
     /** Takes the new state of a call whose failure the caller reports itself. */
@@ -557,6 +788,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         extent_cols = 30;
         fetched.r1 = -1;
         charts.remove_all ();
+        nodes.clear ();
+        auto_widths.remove_all ();
+        copied_generation = -1;
+        art_selected = 0;
         chart_ages.remove_all ();
         hadjustment.value = 0;
         vadjustment.value = 0;
@@ -612,6 +847,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     public async Engine.Session.Result run (string command, string? params_json = null) {
         var result = yield session.execute (command, params_json);
         yield apply (result);
+        if (result.ok && fits_numbers (command) && state.is_open) {
+            foreach (var range in state.ranges) {
+                yield fit_numbers (state.sheet, range);
+            }
+        }
         return result;
     }
 
@@ -643,6 +883,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         get { return editing; }
     }
 
+    /** The context menu last opened, if any (for tests). */
+    public Gtk.Popover? open_menu {
+        get { return context_menu; }
+    }
+
     /** Whether function names are being offered. */
     public bool hints_shown {
         get { return hints.visible; }
@@ -663,6 +908,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         edit_col = state.col;
         point_start = -1;
         scroll_to_cell (edit_row, edit_col);
+        quick_edit = text != null;
+        style_editor ();
         editor.text = text ?? state.edit_text;
         editor.visible = true;
         editor.grab_focus_without_selecting ();
@@ -671,10 +918,38 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         queue_allocate ();
     }
 
+    private static Pango.FontDescription cell_font (Engine.CellStyle? style, double zoom) {
+        var font = new Pango.FontDescription ();
+        var family = style != null ? style.font : "Calibri";
+        // Calibri and friends are rarely installed; Carlito has the same widths.
+        font.set_family (family == "Calibri" ? "Calibri, Carlito, sans-serif" : family + ", sans-serif");
+        font.set_absolute_size ((style != null ? style.size : 11) * 96.0 / 72.0 * zoom * Pango.SCALE);
+        font.set_weight (style != null && style.bold ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
+        font.set_style (style != null && style.italic ? Pango.Style.ITALIC : Pango.Style.NORMAL);
+        return font;
+    }
+
+    // The editor looks like the cell it covers: the same font, size and alignment.
+    private void style_editor () {
+        unowned Engine.Cell? cell = view != null && view.sheet == edit_sheet ? view.cell (edit_row, edit_col) : null;
+        var style = cell != null ? cell.style : null;
+        var attributes = new Pango.AttrList ();
+        attributes.insert (new Pango.AttrFontDesc (cell_font (style, zoom_factor)));
+        if (style != null && style.underline) {
+            attributes.insert (Pango.attr_underline_new (Pango.Underline.SINGLE));
+        }
+        editor.attributes = attributes;
+        var align = style != null ? style.h : "general";
+        editor.xalign = align == "right" || (align == "general" && cell != null && cell.numeric) ? 1.0f
+                        : align == "center" || (align == "general" && cell != null && cell.centred) ? 0.5f : 0.0f;
+    }
+
     /** Text typed in the formula bar. */
     public void set_edit_text (string text) {
+        quick_edit = false;
         if (!editing) {
             begin_edit (text);
+            quick_edit = false;
         } else if (editor.text != text) {
             editor.text = text;
         }
@@ -718,8 +993,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return false;
         }
         var back = edit_sheet != result.state.sheet;
+        var entered = Engine.Range () { r0 = edit_row, c0 = edit_col, r1 = edit_row, c1 = edit_col };
+        var entered_sheet = edit_sheet;
         cancel_edit ();
         yield apply (result);
+        yield fit_numbers (entered_sheet, entered);
         if (back) {
             yield run ("sheet.activate", "{\"sheet\":%d}".printf (edit_sheet));
         }
@@ -759,9 +1037,51 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             case Gdk.Key.ISO_Left_Tab:
                 commit_and_move.begin (0, shift ? -1 : 1);
                 return true;
+            case Gdk.Key.F2:
+                quick_edit = !quick_edit;
+                return true;
+            case Gdk.Key.Up:
+                return arrow (-1, 0, mods);
+            case Gdk.Key.Down:
+                return arrow (1, 0, mods);
+            case Gdk.Key.Left:
+                return arrow (0, -1, mods);
+            case Gdk.Key.Right:
+                return arrow (0, 1, mods);
             default:
                 return false;
         }
+    }
+
+    // An arrow while typing: points at a cell where a formula can take one, else enters and moves.
+    private bool arrow (int dr, int dc, Gdk.ModifierType mods) {
+        if (!quick_edit) {
+            return false;
+        }
+        var shift = Gdk.ModifierType.SHIFT_MASK in mods;
+        if (editor.text.has_prefix ("=") && pointing ()) {
+            if (point_start < 0) {
+                arrow_row = arrow_from_row = edit_row;
+                arrow_col = arrow_from_col = edit_col;
+            }
+            arrow_row = (arrow_row + dr).clamp (0, rows.count - 1);
+            arrow_col = (arrow_col + dc).clamp (0, columns.count - 1);
+            if (!shift) {
+                arrow_from_row = arrow_row;
+                arrow_from_col = arrow_col;
+            }
+            point (int.min (arrow_row, arrow_from_row), int.min (arrow_col, arrow_from_col),
+                   int.max (arrow_row, arrow_from_row), int.max (arrow_col, arrow_from_col));
+            scroll_to_cell (arrow_row, arrow_col);
+            return true;
+        }
+        var jump = Gdk.ModifierType.CONTROL_MASK in mods;
+        commit_edit.begin (false, false, (obj, res) => {
+            if (commit_edit.end (res)) {
+                move (dr, dc, shift, jump);
+            }
+        });
+        return true;
     }
 
     // Inserts (or replaces) the reference being pointed at.
@@ -799,13 +1119,33 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             dr, dc, extend.to_string (), jump.to_string (), page.to_string ()));
     }
 
+    /** A key press, as the grid or the cell editor gets it (for tests: GTK cannot synthesise one). */
+    public bool press_key (uint key, Gdk.ModifierType mods) {
+        return editing ? on_editor_key (key, 0, mods) : on_key (key, 0, mods);
+    }
+
     private bool on_key (uint key, uint code, Gdk.ModifierType mods) {
         if (!state.is_open || editing) {
             return false;
         }
+        if (art_selected != 0 && object_key (key, mods)) {
+            return true;
+        }
         var shift = Gdk.ModifierType.SHIFT_MASK in mods;
         var control = Gdk.ModifierType.CONTROL_MASK in mods;
         var page = int.max (row_at (get_height ()) - row_at (split_y ()) - 1, 1);
+        // Ctrl+Tab leaves the grid, as F6 does.
+        if (control && (key == Gdk.Key.Tab || key == Gdk.Key.ISO_Left_Tab)) {
+            return false;
+        }
+        if (control && (key == Gdk.Key.Page_Up || key == Gdk.Key.Page_Down)) {
+            run.begin (key == Gdk.Key.Page_Up ? "sheet.previous" : "sheet.next");
+            return true;
+        }
+        if (control && key == Gdk.Key.space) {
+            run.begin (shift ? "edit.selectAll" : "selection.column");
+            return true;
+        }
         if (control) {
             switch (Gdk.keyval_to_lower (key)) {
                 case Gdk.Key.c: copy.begin (); return true;
@@ -829,8 +1169,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             case Gdk.Key.Tab: move (0, 1, false); return true;
             case Gdk.Key.ISO_Left_Tab: move (0, -1, false); return true;
             case Gdk.Key.Home:
-                var target = control ? Refs.cell (0, 0) : Refs.cell (state.row, 0);
-                select (target, target);
+                go_to (control ? 0 : state.row, 0, shift);
+                return true;
+            case Gdk.Key.End:
+                if (control) {
+                    go_to (int.max (rows.used, 0), int.max (columns.used, 0), shift);
+                } else {
+                    end_of_row.begin (shift);
+                }
                 return true;
             case Gdk.Key.F2: begin_edit (); return true;
             case Gdk.Key.BackSpace: begin_edit (""); return true;
@@ -843,14 +1189,135 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 }
                 return true;
             case Gdk.Key.Escape:
-                if (art_selected != 0) {
+                if (art_selected != 0 || copied_generation >= 0) {
                     art_selected = 0;
+                    copied_generation = -1;
                     queue_draw ();
                     return true;
                 }
                 return false;
             default: return false;
         }
+    }
+
+    // Selects one cell, or extends the selection to it.
+    private void go_to (int row, int col, bool extend) {
+        if (extend) {
+            var r0 = int.min (state.anchor_row, row);
+            var c0 = int.min (state.anchor_col, col);
+            select (Refs.range (r0, c0, int.max (state.anchor_row, row), int.max (state.anchor_col, col)),
+                    Refs.cell (state.anchor_row, state.anchor_col));
+        } else {
+            select (Refs.cell (row, col), Refs.cell (row, col));
+        }
+        scroll_to_cell (row, col);
+    }
+
+    // The last cell with anything in this row: Ctrl+Left from the far end finds it.
+    private async void end_of_row (bool extend) {
+        var row = state.row;
+        var anchor_row = state.anchor_row;
+        var anchor_col = state.anchor_col;
+        var far = int.min (int.max (columns.used, 0) + 1, columns.count - 1);
+        var cell = Refs.cell (row, far);
+        yield run ("selection.set", "{\"range\":\"%s\"}".printf (cell));
+        yield run ("selection.move", "{\"dr\":0,\"dc\":-1,\"jump\":true}");
+        if (extend) {
+            var col = state.col;
+            select (Refs.range (int.min (anchor_row, row), int.min (anchor_col, col),
+                                int.max (anchor_row, row), int.max (anchor_col, col)),
+                    Refs.cell (anchor_row, anchor_col));
+        }
+    }
+
+    // --- objects from the keyboard ----------------------------------------------------------
+
+    private Engine.Placed[] objects () {
+        Engine.Placed[] all = {};
+        if (view != null && view.sheet == state.sheet) {
+            foreach (var chart in view.charts) {
+                all += chart;
+            }
+            foreach (var art in view.word_art) {
+                all += art;
+            }
+        }
+        return all;
+    }
+
+    /** Selects the next (or previous) chart or WordArt on the sheet; false when there is none. */
+    public bool select_next_object (int step = 1) {
+        var all = objects ();
+        if (all.length == 0) {
+            return false;
+        }
+        var at = step > 0 ? -1 : 0;
+        for (int i = 0; i < all.length; i++) {
+            if (all[i].id == art_selected && (all[i] is Engine.WordArt) == (art_kind == "shape")) {
+                at = i;
+            }
+        }
+        at = (at + step + all.length) % all.length;
+        var picked = all[at];
+        art_selected = picked.id;
+        art_kind = (picked is Engine.WordArt) ? "shape" : "chart";
+        scroll_to_cell (picked.row, picked.col);
+        grab_focus ();
+        queue_draw ();
+        var kind = art_kind == "shape" ? _("WordArt") : _("Chart");
+        announce (_("%s %d of %d selected").printf (kind, at + 1, all.length), Gtk.AccessibleAnnouncementPriority.MEDIUM);
+        return true;
+    }
+
+    // With an object selected: Tab goes round the objects, arrows move it, Shift+arrows size it.
+    private bool object_key (uint key, Gdk.ModifierType mods) {
+        var art = art_by_id (art_selected);
+        if (art == null) {
+            return false;
+        }
+        double dx = 0, dy = 0;
+        switch (key) {
+            case Gdk.Key.Tab: return select_next_object (1);
+            case Gdk.Key.ISO_Left_Tab: return select_next_object (-1);
+            case Gdk.Key.Return:
+            case Gdk.Key.KP_Enter:
+                if (art_kind == "shape") {
+                    word_art_activated (art.id);
+                } else {
+                    chart_activated (art.id);
+                }
+                return true;
+            case Gdk.Key.Left: dx = -1; break;
+            case Gdk.Key.Right: dx = 1; break;
+            case Gdk.Key.Up: dy = -1; break;
+            case Gdk.Key.Down: dy = 1; break;
+            default: return false;
+        }
+        var step = (Gdk.ModifierType.CONTROL_MASK in mods ? 1 : 8) * zoom_factor;
+        var r = art_rect (art);
+        if (Gdk.ModifierType.SHIFT_MASK in mods) {
+            place (art, r.origin.x, r.origin.y, double.max (r.size.width + dx * step, 12 * zoom_factor),
+                   double.max (r.size.height + dy * step, 12 * zoom_factor));
+        } else {
+            place (art, double.max (r.origin.x + dx * step, column_x (0)),
+                   double.max (r.origin.y + dy * step, row_y (0)), r.size.width, r.size.height);
+        }
+        send_object (art);
+        return true;
+    }
+
+    // Puts an object's top-left corner and size, in view coordinates, back into its anchor.
+    private void place (Engine.Placed art, double left, double top, double width, double height) {
+        var z = zoom_factor;
+        var col = column_at (double.max (left, header_width ()));
+        var row = row_at (double.max (top, header_height ()));
+        art.col = col;
+        art.row = row;
+        art.dx = (left - column_x (col)) / z;
+        art.dy = (top - row_y (row)) / z;
+        art.width = width / z;
+        art.height = height / z;
+        queue_draw ();
     }
 
     /**
@@ -1243,12 +1710,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var style = cell.style;
         var z = zoom_factor;
         var pad = 3 * z;
-        var font = new Pango.FontDescription ();
-        // Calibri and friends are rarely installed; Carlito has the same widths.
-        font.set_family (style.font == "Calibri" ? "Calibri, Carlito, sans-serif" : style.font + ", sans-serif");
-        font.set_absolute_size (style.size * 96.0 / 72.0 * z * Pango.SCALE);
-        font.set_weight (style.bold ? Pango.Weight.BOLD : Pango.Weight.NORMAL);
-        font.set_style (style.italic ? Pango.Style.ITALIC : Pango.Style.NORMAL);
+        var font = cell_font (style, z);
 
         var layout = create_pango_layout (cell.text);
         layout.set_font_description (font);
@@ -1375,10 +1837,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             if (r.size.width < 8 || r.size.height < 8 || r.origin.x > get_width () || r.origin.y > get_height ()) {
                 continue;
             }
-            var cr = snapshot.append_cairo (r);
-            cr.translate (r.origin.x + 3 * z, r.origin.y + 3 * z);
-            cr.scale (z, z);
-            ChartPainter.draw (cr, spark.primitives);
+            var node = chart_node ("s:%d:%u:%u".printf (view.sheet, spark.row, spark.col), view.generation, spark.primitives);
+            if (node != null) {
+                draw_node (snapshot, node, r, r.origin.x + 3 * z, r.origin.y + 3 * z, z);
+            }
         }
     }
 
@@ -1403,11 +1865,35 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             }
             var bounds = Graphene.Rect ().init ((float) x, (float) y, (float) w, (float) h);
             fill (snapshot, rgba (null, "#ffffff"), x, y, w, h);
-            var cr = snapshot.append_cairo (bounds);
-            cr.translate (x, y);
-            cr.scale (z, z);
-            ChartPainter.draw (cr, primitives);
+            var node = chart_node (key, chart_ages.lookup (key), primitives);
+            if (node != null) {
+                draw_node (snapshot, node, bounds, x, y, z);
+            }
         }
+    }
+
+    /** The retained render node for a chart's instructions, built the first time and after they change. */
+    private Gsk.RenderNode? chart_node (string key, int64 revision, Json.Array primitives) {
+        var node = nodes.get_node (key, (uint64) revision);
+        if (node == null) {
+            node = ChartPainter.build (get_pango_context (), primitives);
+            if (node != null) {
+                nodes.put (key, node, (uint64) revision);
+            }
+        }
+        return node;
+    }
+
+    /** Appends a node drawn in chart units at (`x`, `y`) and `scale`, clipped to `bounds`. */
+    private static void draw_node (Gtk.Snapshot snapshot, Gsk.RenderNode node, Graphene.Rect bounds,
+                                   double x, double y, double scale) {
+        snapshot.push_clip (bounds);
+        snapshot.save ();
+        snapshot.translate (Graphene.Point ().init ((float) x, (float) y));
+        snapshot.scale ((float) scale, (float) scale);
+        snapshot.append_node (node);
+        snapshot.restore ();
+        snapshot.pop ();
     }
 
     private async void load_chart (Engine.Chart chart, string key, int64 generation) {
@@ -1661,24 +2147,19 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             top = (float) (cy - height / 2.0);
         }
         // Show it where it will land: the anchor cell and offset follow the top-left corner.
-        var col = column_at (double.max (left, header_width ()));
-        var row = row_at (double.max (top, header_height ()));
-        art.col = col;
-        art.row = row;
-        art.dx = (left - column_x (col)) / z;
-        art.dy = (top - row_y (row)) / z;
-        art.width = width / z;
-        art.height = height / z;
-        queue_draw ();
+        place (art, left, top, width, height);
     }
 
     private void finish_word_art () {
         var art = art_by_id (art_selected);
         var grab = art_grab;
         art_grab = -1;
-        if (art == null) {
-            return;
+        if (art != null && grab >= 0) {
+            send_object (art);
         }
+    }
+
+    private void send_object (Engine.Placed art) {
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("kind").add_string_value (art_kind);
         b.set_member_name ("id").add_int_value (art.id);
@@ -1722,7 +2203,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return;
         }
         var r = art_rect (art);
-        var color = accent ();
+        var color = sheet_accent ();
         snapshot.save ();
         snapshot.translate (Graphene.Point ().init (r.origin.x + r.size.width / 2, r.origin.y + r.size.height / 2));
         snapshot.rotate ((float) art.rotation);
@@ -1802,6 +2283,25 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         return accent_probe.get_color ();
     }
 
+    private static double luminance (Gdk.RGBA c) {
+        double[] v = { c.red, c.green, c.blue };
+        for (int i = 0; i < 3; i++) {
+            v[i] = v[i] <= 0.04045 ? v[i] / 12.92 : Math.pow ((v[i] + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    }
+
+    /** The accent, darkened as far as it takes to stand out (3.5:1) on the white sheet. */
+    public Gdk.RGBA sheet_accent () {
+        var color = accent ();
+        for (int i = 0; i < 20 && 1.05 / (luminance (color) + 0.05) < 3.5; i++) {
+            color.red *= 0.92f;
+            color.green *= 0.92f;
+            color.blue *= 0.92f;
+        }
+        return color;
+    }
+
     private void outline (Gtk.Snapshot snapshot, Gdk.RGBA color, Graphene.Rect r, float width) {
         var rounded = Gsk.RoundedRect ().init_from_rect (
             Graphene.Rect ().init (r.origin.x - 1, r.origin.y - 1, r.size.width + 1, r.size.height + 1), 0);
@@ -1812,8 +2312,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         if (editing && state.sheet != edit_sheet) {
             return;
         }
-        var color = accent ();
-        var wash = color;
+        var color = sheet_accent ();
+        var wash = accent ();
         wash.alpha = 0.14f;
         var active_merge = merge_at (state.row, state.col);
         var active = active_merge != null
@@ -1847,6 +2347,19 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             fill (snapshot, rgba (null, "#ffffff"), hx - 4, hy - 4, 8, 8);
             fill (snapshot, color, hx - 3, hy - 3, 6, 6);
         }
+        if (copied_sheet == state.sheet && copied_generation == state.generation && get_clipboard ().is_local ()) {
+            var builder = new Gsk.PathBuilder ();
+            var r1 = int.min (copied.r1, row_at (get_height ()) + 1);
+            var c1 = int.min (copied.c1, column_at (get_width ()) + 1);
+            var r = cell_rect (copied.r0, copied.c0, int.max (r1, copied.r0), int.max (c1, copied.c0));
+            builder.add_rect (Graphene.Rect ().init (r.origin.x, r.origin.y, r.size.width - 1, r.size.height - 1));
+            var stroke = new Gsk.Stroke (2);
+            stroke.set_dash ({ 5, 3 });
+            var path = builder.to_path ();
+            // White under the dashes, so they show over the selection outline too.
+            snapshot.append_stroke (path, new Gsk.Stroke (2), rgba (null, "#ffffff"));
+            snapshot.append_stroke (path, stroke, color);
+        }
         if (filling) {
             var t = fill_target ();
             outline (snapshot, color, cell_rect (t.r0, t.c0, t.r1, t.c1), 1);
@@ -1865,6 +2378,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         line.alpha = 0.18f;
         var marked = accent ();
         marked.alpha = 0.28f;
+        var hovered = text;
+        hovered.alpha = 0.10f;
         fill (snapshot, back, 0, 0, width, hh);
         fill (snapshot, back, 0, hh, hw, height - hh);
 
@@ -1883,7 +2398,15 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 if (w <= 0 || (pass == 0 && x + w <= split_x ())) {
                     continue;
                 }
+                if (c == hover_col) {
+                    fill (snapshot, hovered, x, 0, w, hh);
+                }
                 header_cell (snapshot, layout, Refs.column_name (c), x, 0, w, hh, text, line, marked, is_selected (c, false));
+                // A double line where columns are hidden.
+                if (c + 1 < columns.count && columns.size (c + 1) <= 0) {
+                    fill (snapshot, accent (), x + w - 3, 0, 1, hh);
+                    fill (snapshot, accent (), x + w, 0, 1, hh);
+                }
             }
         }
         snapshot.pop ();
@@ -1897,7 +2420,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 if (h <= 0 || (pass == 0 && y + h <= split_y ())) {
                     continue;
                 }
+                if (r == hover_row) {
+                    fill (snapshot, hovered, 0, y, hw, h);
+                }
                 header_cell (snapshot, layout, (r + 1).to_string (), 0, y, hw, h, text, line, marked, is_selected (r, true));
+                if (r + 1 < rows.count && rows.size (r + 1) <= 0) {
+                    fill (snapshot, accent (), 0, y + h - 3, hw, 1);
+                    fill (snapshot, accent (), 0, y + h, hw, 1);
+                }
             }
         }
         snapshot.pop ();

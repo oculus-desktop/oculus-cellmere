@@ -14,8 +14,8 @@
     {
         "type": "git",
         "url": "https://github.com/oculus-desktop/oculus-craft",
-        "commit": "d52c0e00141cfa7178b5fff5a848e08c1fb71c0c",
-        "dest": "flatpak-cargo/git/oculus-craft-d52c0e0"
+        "commit": "19c37186595fcac113729b8454c077d552e12054",
+        "dest": "flatpak-cargo/git/oculus-craft-19c3718"
     },
     {
         "type": "git",
@@ -1549,7 +1549,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/oculus-craft-d52c0e0/rust\" \"cargo/vendor/oculus-craft-ffi\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/oculus-craft-19c3718/rust\" \"cargo/vendor/oculus-craft-ffi\""
         ]
     },
     {
@@ -2835,7 +2835,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"8fa4db64a9bb943520259ea95331a303ba788f21\"\n\n[source.\"https://github.com/oculus-desktop/gridcraft\"]\ngit = \"https://github.com/oculus-desktop/gridcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"d52c0e00141cfa7178b5fff5a848e08c1fb71c0c\"\n\n[source.\"https://github.com/oculus-desktop/tiny-vba\"]\ngit = \"https://github.com/oculus-desktop/tiny-vba\"\nreplace-with = \"vendored-sources\"\nrev = \"b82fc02cd78a99e454a370c2a4f4fe4e1747811e\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/storytold/craft-libs\"]\ngit = \"https://github.com/storytold/craft-libs\"\nreplace-with = \"vendored-sources\"\nrev = \"8fa4db64a9bb943520259ea95331a303ba788f21\"\n\n[source.\"https://github.com/oculus-desktop/gridcraft\"]\ngit = \"https://github.com/oculus-desktop/gridcraft\"\nreplace-with = \"vendored-sources\"\nrev = \"ad1ea8a58cf2ad5ed99b2b8ec92587c48bb0c270\"\n\n[source.\"https://github.com/oculus-desktop/oculus-craft\"]\ngit = \"https://github.com/oculus-desktop/oculus-craft\"\nreplace-with = \"vendored-sources\"\nrev = \"19c37186595fcac113729b8454c077d552e12054\"\n\n[source.\"https://github.com/oculus-desktop/tiny-vba\"]\ngit = \"https://github.com/oculus-desktop/tiny-vba\"\nreplace-with = \"vendored-sources\"\nrev = \"b82fc02cd78a99e454a370c2a4f4fe4e1747811e\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

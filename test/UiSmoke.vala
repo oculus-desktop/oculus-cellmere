@@ -30,12 +30,20 @@ private void screenshot (Gtk.Window window, string name) {
     if (folder == null) {
         return;
     }
+    picture (window, name);
+}
+
+private void picture (Gtk.Widget window, string name) {
+    var folder = Environment.get_variable ("CELLMERE_SCREENSHOT");
+    if (folder == null) {
+        return;
+    }
     var paintable = new Gtk.WidgetPaintable (window);
     var snapshot = new Gtk.Snapshot ();
     paintable.snapshot (snapshot, window.get_width (), window.get_height ());
     var node = snapshot.free_to_node ();
     if (node != null) {
-        window.get_renderer ().render_texture (node, null).save_to_png (Path.build_filename (folder, name + ".png"));
+        window.get_native ().get_renderer ().render_texture (node, null).save_to_png (Path.build_filename (folder, name + ".png"));
     }
 }
 
@@ -123,8 +131,12 @@ private async void macros (Cellmere.Application app) {
     yield settle (500);
     assert ((yield shown (sheet, "E1")) == "Ada");
 
+    // The engine gives up on an endless macro after a second or so (how soon depends on the machine),
+    // so Stop is pressed as soon as the window shows the macro as busy.
     window.macro_bar.run_macro.begin ("Forever");
-    yield settle (900);
+    for (int i = 0; i < 200 && !window.macro_bar.busy; i++) {
+        yield settle (10);
+    }
     assert (sheet.state.macro_running && window.macro_bar.busy);
     screenshot (window, "macro-running");
     yield window.macro_bar.stop ();
@@ -251,12 +263,401 @@ private async void drive (Cellmere.Application app) {
     window.force_close ();
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
+    // In the dark style, which is where the header's menus and the sheet's accent are hardest to see.
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+    yield popovers (app);
+    yield usability (app);
+    yield objects_by_keyboard (app);
+    yield disguised_text (app);
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
+    yield charts (app);
     yield macros (app);
     yield macro_save (app);
     FileUtils.unlink (path);
     FileUtils.unlink (Path.build_filename (folder, "budget.pdf"));
     DirUtils.remove (folder);
     app.release ();
+}
+
+private async void press (Cellmere.SheetView sheet, uint key, Gdk.ModifierType mods = 0) {
+    assert (sheet.press_key (key, mods));
+    yield settle (250);
+}
+
+private string focus_path (Gtk.Window window) {
+    var path = "";
+    for (var w = window.focus_widget; w != null && w != window; w = w.get_parent ()) {
+        path += w.get_type ().name () + " ";
+    }
+    return path;
+}
+
+private void collect (Gtk.Widget widget, GenericArray<Gtk.Widget> found, Type type) {
+    if (widget.get_type ().is_a (type)) {
+        found.add (widget);
+    }
+    for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        collect (child, found, type);
+    }
+}
+
+// A popover on screen shows everything it holds: it is at least as big as its content asks.
+private void check_size (Gtk.Popover popover, string name) {
+    Gtk.Requisition natural;
+    popover.get_preferred_size (null, out natural);
+    print ("popover %s: %dx%d, wants %dx%d, mapped %s\n", name, popover.get_width (), popover.get_height (),
+           natural.width, natural.height, popover.get_mapped ().to_string ());
+    assert (popover.get_mapped ());
+    assert (popover.get_height () > 40 && popover.get_width () > 60);
+    picture (popover, "pop-" + name);
+}
+
+private void submenus (MenuModel model, GenericArray<string> names) {
+    for (int i = 0; i < model.get_n_items (); i++) {
+        var sub = model.get_item_link (i, Menu.LINK_SUBMENU);
+        if (sub != null) {
+            names.add (model.get_item_attribute_value (i, Menu.ATTRIBUTE_LABEL, VariantType.STRING).get_string ());
+            submenus (sub, names);
+        }
+        var part = model.get_item_link (i, Menu.LINK_SECTION);
+        if (part != null) {
+            submenus (part, names);
+        }
+    }
+}
+
+// Every popover and context menu, opened and measured.
+private async void popovers (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+
+    var buttons = new GenericArray<Gtk.Widget> ();
+    collect (window, buttons, typeof (Gtk.MenuButton));
+    for (int i = 0; i < buttons.length; i++) {
+        var button = (Gtk.MenuButton) buttons[i];
+        if (!button.get_mapped () || button.popover == null) {
+            continue;
+        }
+        button.popup ();
+        yield settle (500);
+        check_size (button.popover, "button-%d".printf (i));
+        var menu = button.popover as Gtk.PopoverMenu;
+        if (menu != null) {
+            var names = new GenericArray<string> ();
+            submenus (menu.menu_model, names);
+            for (int n = 0; n < names.length; n++) {
+                var name = names[n];
+                menu.visible_submenu = name;
+                yield settle (600);
+                check_size (menu, "button-%d-%s".printf (i, name.replace (" ", "-")));
+                menu.visible_submenu = "main";
+                yield settle (200);
+            }
+        }
+        button.popdown ();
+        yield settle (200);
+    }
+
+    var drops = new GenericArray<Gtk.Widget> ();
+    collect (window, drops, typeof (Gtk.DropDown));
+    for (int i = 0; i < drops.length; i++) {
+        var inner = new GenericArray<Gtk.Widget> ();
+        collect (drops[i], inner, typeof (Gtk.Popover));
+        if (!drops[i].get_mapped () || inner.length == 0) {
+            continue;
+        }
+        ((Gtk.Popover) inner[0]).popup ();
+        yield settle (700);
+        check_size ((Gtk.Popover) inner[0], "dropdown-%d".printf (i));
+        ((Gtk.Popover) inner[0]).popdown ();
+        yield settle (200);
+    }
+
+    sheet.grab_focus ();
+    sheet.show_context_menu_at_selection ();
+    yield settle (500);
+    check_size (sheet.open_menu, "cells");
+    sheet.open_menu.popdown ();
+    yield sheet.run ("edit.selectAll");
+    sheet.show_context_menu_at_selection ();
+    yield settle (500);
+    check_size (sheet.open_menu, "all-cells");
+    sheet.open_menu.popdown ();
+    foreach (var command in new string[] { "selection.column", "selection.row" }) {
+        yield sheet.run ("selection.set", "{\"range\":\"C3\"}");
+        yield sheet.run (command);
+        sheet.show_context_menu_at_selection ();
+        yield settle (500);
+        check_size (sheet.open_menu, command);
+        sheet.open_menu.popdown ();
+    }
+
+    window.next_pane (1);
+    var tabs = new GenericArray<Gtk.Widget> ();
+    collect (window, tabs, typeof (Cellmere.SheetTabs));
+    var strip = (Cellmere.SheetTabs) tabs[0];
+    assert (strip.focus_active ());
+    strip.show_focused_menu ();
+    yield settle (500);
+    var menus = new GenericArray<Gtk.Widget> ();
+    collect (strip, menus, typeof (Gtk.Popover));
+    check_size ((Gtk.Popover) menus[0], "sheet-tab");
+    ((Gtk.Popover) menus[0]).popdown ();
+    yield settle (200);
+
+    yield sheet.run ("selection.set", "{\"range\":\"A1\"}");
+    sheet.begin_edit ("=SU");
+    yield settle (900);
+    var hints = new GenericArray<Gtk.Widget> ();
+    collect (sheet, hints, typeof (Cellmere.FunctionHints));
+    check_size ((Gtk.Popover) hints[0], "function-hints");
+    sheet.cancel_edit ();
+    window.force_close ();
+}
+
+// What the usability audit found: widening, arrows, copy outline, keys, find, and the added commands.
+private async void usability (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (800);
+    var sheet = window.sheet_view;
+    var control = Gdk.ModifierType.CONTROL_MASK;
+
+    // A date, a large number and Currency widen their columns instead of showing ###.
+    double[] before = { sheet.column_width (0), sheet.column_width (1), sheet.column_width (2) };
+    sheet.begin_edit ("12/18/2026");
+    assert (yield sheet.commit_edit ());
+    assert (sheet.column_width (0) > before[0]);
+    yield sheet.run ("selection.set", "{\"range\":\"B1\"}");
+    sheet.begin_edit ("123456789012");
+    assert (yield sheet.commit_edit ());
+    yield settle (300);
+    assert (sheet.column_width (1) > before[1]);
+    yield sheet.run ("selection.set", "{\"range\":\"C1\"}");
+    sheet.begin_edit ("1234567.5");
+    assert (yield sheet.commit_edit ());
+    yield sheet.run ("home.numberFormat", "{\"format\":\"Currency\"}");
+    yield settle (300);
+    assert (sheet.column_width (2) > before[2]);
+    assert (Cellmere.FormatBar.format_index (sheet.state.number_format) == 2);
+    yield sheet.run ("home.numberFormat", "{\"format\":\"Long Date\"}");
+    assert (Cellmere.FormatBar.format_index (sheet.state.number_format) == 5);
+    yield settle (500);
+    screenshot (window, "widened");
+    var bar = new GenericArray<Gtk.Widget> ();
+    collect (window, bar, typeof (Adw.WrapBox));
+    int wide;
+    bar[0].measure (Gtk.Orientation.HORIZONTAL, -1, null, out wide, null, null);
+    print ("format bar wants %d px\n", wide);
+    assert (wide <= 1168);
+
+    // After typing, an arrow enters the value and moves; in a formula it points.
+    yield sheet.run ("selection.set", "{\"range\":\"A3\"}");
+    sheet.begin_edit ("5");
+    yield press (sheet, Gdk.Key.Right);
+    assert (!sheet.is_editing && sheet.state.col == 1 && sheet.state.row == 2);
+    sheet.begin_edit ("=");
+    yield press (sheet, Gdk.Key.Left);
+    assert (sheet.is_editing);
+    yield press (sheet, Gdk.Key.Return);
+    assert ((yield shown (sheet, "B3")) == "=A3");
+
+    // Copy outlines what it took.
+    yield sheet.run ("selection.set", "{\"range\":\"A3:B3\"}");
+    yield sheet.run ("home.bold");
+    yield sheet.copy ();
+    assert (sheet.copied_range () == "A3:B3");
+    yield settle (500);
+    screenshot (window, "copied");
+    yield sheet.run ("selection.set", "{\"range\":\"D5\"}");
+    yield press (sheet, Gdk.Key.Escape);
+    assert (sheet.copied_range () == null);
+
+    // End, Ctrl+End, Ctrl+Space, Shift+Space and Ctrl+Page keys.
+    yield sheet.run ("selection.set", "{\"range\":\"A3\"}");
+    yield press (sheet, Gdk.Key.End);
+    assert (sheet.state.row == 2 && sheet.state.col == 1);
+    yield press (sheet, Gdk.Key.End, control);
+    assert (sheet.state.row == 2 && sheet.state.col == 2);
+    yield press (sheet, Gdk.Key.space, control);
+    assert (sheet.state.ranges[0].r1 > 100000 && sheet.state.ranges[0].c0 == sheet.state.ranges[0].c1);
+    yield sheet.run ("home.insertSheet");
+    var second = sheet.state.sheet;
+    yield press (sheet, Gdk.Key.Page_Up, control);
+    assert (sheet.state.sheet != second);
+    yield press (sheet, Gdk.Key.Page_Down, control);
+    assert (sheet.state.sheet == second);
+    screenshot (window, "tabs");
+    yield sheet.run ("sheet.previous");
+
+    // F6 leaves the grid and comes round to it again.
+    sheet.grab_focus ();
+    var seen = 0;
+    do {
+        window.next_pane (1);
+        yield settle (50);
+        seen++;
+        print ("F6 -> %s\n", focus_path (window));
+    } while (window.focus_widget != sheet && seen < 12);
+    assert (seen > 4 && window.focus_widget == sheet);
+
+    // Find: place among the matches, backwards, whole words.
+    yield enter (sheet, "A10", "cat");
+    yield enter (sheet, "A11", "catalogue");
+    yield enter (sheet, "A12", "Cat");
+    yield sheet.run ("selection.set", "{\"range\":\"A1\"}");
+    var finder = new Cellmere.SheetFinder (sheet);
+    OculusCraft.FindOptions plain = { false, false };
+    OculusCraft.FindOptions word = { false, true };
+    assert ((yield finder.find_match ("cat", plain, true)) == "1 of 3");
+    assert ((yield finder.find_match ("cat", plain, false)) == "3 of 3");
+    assert ((yield finder.find_match ("cat", word, true)) == "1 of 2");
+    assert ((yield finder.replace_match ("cat", "dog", word, true)) == "2 replaced");
+    assert ((yield shown (sheet, "A11")) == "catalogue");
+    assert ((yield shown (sheet, "A10")) == "dog");
+    window.activate_action ("find", null);
+    yield settle (400);
+    screenshot (window, "find");
+
+    // Rows and columns, filter, AutoSum, chart, validation, conditional formatting.
+    yield sheet.run ("selection.set", "{\"range\":\"A11\"}");
+    window.activate_action ("hide-rows", null);
+    yield settle (300);
+    assert (sheet.row_height (10) == 0);
+    yield sheet.run ("selection.set", "{\"range\":\"A10:A12\"}");
+    window.activate_action ("unhide-rows", null);
+    yield settle (300);
+    assert (sheet.row_height (10) > 0);
+    string[] rows = { "Item", "Ant", "Bee", "Cow" };
+    for (int i = 0; i < rows.length; i++) {
+        yield enter (sheet, "E%d".printf (i + 1), rows[i]);
+        yield enter (sheet, "F%d".printf (i + 1), i == 0 ? "Qty" : (i * 10).to_string ());
+    }
+    yield sheet.run ("selection.set", "{\"range\":\"E2\"}");
+    window.activate_action ("filter-by-value", null);
+    yield settle (400);
+    assert (sheet.row_height (2) == 0 && sheet.row_height (1) > 0);
+    window.activate_action ("clear-filter", null);
+    yield settle (400);
+    assert (sheet.row_height (2) > 0);
+    yield sheet.run ("selection.set", "{\"range\":\"F5\"}");
+    window.activate_action ("autosum", "sum");
+    yield settle (400);
+    assert ((yield shown (sheet, "F5")) == "=SUM(F2:F4)");
+    yield sheet.run ("selection.set", "{\"range\":\"F2:F4\"}");
+    window.activate_action ("conditional", "dataBar");
+    yield settle (300);
+    yield sheet.run ("data.validation", "{\"type\":\"whole\",\"operator\":\"between\",\"formula1\":\"1\",\"formula2\":\"99\"}");
+    var refused = yield sheet.run ("cm.commit", "{\"cell\":\"F2\",\"input\":\"500\"}");
+    assert (refused.ok && refused.value.get_object ().has_member ("invalid"));
+    yield sheet.run ("selection.set", "{\"range\":\"E1:F4\"}");
+    window.activate_action ("chart", "column");
+    yield settle (900);
+    assert (sheet.cached_nodes >= 1);
+    screenshot (window, "added");
+
+    // Menus and dialogs, for the pictures.
+    yield sheet.run ("selection.set", "{\"range\":\"B3\"}");
+    sheet.show_context_menu_at_selection ();
+    yield settle (500);
+    screenshot (window, "context-menu");
+    sheet.begin_edit (null);
+    yield settle (300);
+    screenshot (window, "editor");
+    sheet.cancel_edit ();
+    foreach (var action in new string[] { "validation", "column-width", "filter-condition", "shortcuts" }) {
+        window.activate_action (action, null);
+        yield settle (500);
+        var dialog = top_dialog ();
+        screenshot (dialog, "dialog-" + action);
+        dialog.destroy ();
+        yield settle (200);
+    }
+
+    window.force_close ();
+}
+
+private Gtk.Window top_dialog () {
+    var toplevels = Gtk.Window.get_toplevels ();
+    for (uint n = toplevels.get_n_items (); n > 0; n--) {
+        var found = toplevels.get_item (n - 1) as Granite.Dialog;
+        if (found != null && found.visible) {
+            return found;
+        }
+    }
+    error ("no dialog appeared");
+}
+
+// A chart is picked, moved, sized and deleted without a pointer.
+private async void objects_by_keyboard (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/charts.xlsx"));
+    yield settle (1500);
+    var sheet = window.sheet_view;
+    assert (sheet.select_next_object ());
+    var id = sheet.selected_chart ();
+    assert (id != 0);
+    var generation = sheet.state.generation;
+    yield press (sheet, Gdk.Key.Right);
+    yield press (sheet, Gdk.Key.Down, Gdk.ModifierType.SHIFT_MASK);
+    assert (sheet.state.generation > generation && sheet.selected_chart () == id);
+    screenshot (window, "chart-selected");
+    yield press (sheet, Gdk.Key.Tab);
+    assert (sheet.selected_chart () != id);
+    yield press (sheet, Gdk.Key.Delete);
+    assert (sheet.selected_chart () == 0);
+    window.force_close ();
+}
+
+// Text named .xlsx is refused, not opened as one column that Save would write over.
+private async void disguised_text (Cellmere.Application app) {
+    string path;
+    try {
+        path = Path.build_filename (DirUtils.make_tmp ("cellmere-text-XXXXXX"), "notes.xlsx");
+        FileUtils.set_contents (path, "a,b\n1,2\n");
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.open_file (File.new_for_path (path));
+    var dialog = yield dialog_on_screen ();
+    screenshot (dialog, "not-a-workbook");
+    assert (!window.sheet_view.state.is_open);
+    dialog.destroy ();
+    window.force_close ();
+    FileUtils.remove (path);
+    DirUtils.remove (Path.get_dirname (path));
+}
+
+// Charts are built once into render nodes; the pictures show them drawn by GSK, at two zooms.
+private async void charts (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/charts.xlsx"));
+    var sheet = window.sheet_view;
+    for (int i = 0; i < 60 && sheet.cached_nodes < 2; i++) {
+        yield settle (100);
+    }
+    print ("charts: %u nodes, window %dx%d\n", sheet.cached_nodes, window.get_width (), window.get_height ());
+    assert (sheet.state.is_open);
+    // The fixture holds a column, a pie and a line chart; two are on screen at this size.
+    assert (sheet.cached_nodes >= 2);
+    screenshot (window, "charts");
+    uint built = sheet.cached_nodes;
+    sheet.set_zoom (150);
+    yield settle (600);
+    // Zooming moves the nodes; it does not rebuild them.
+    assert (sheet.cached_nodes == built);
+    screenshot (window, "charts-zoomed");
+    window.force_close ();
 }
 
 int main (string[] args) {

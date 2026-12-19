@@ -48,5 +48,12 @@ public class Cellmere.Application : OculusCraft.Application {
         set_accels_for_action ("win.bold", { "<Control>b" });
         set_accels_for_action ("win.italic", { "<Control>i" });
         set_accels_for_action ("win.underline", { "<Control>u" });
+        set_accels_for_action ("win.next-pane", { "F6" });
+        set_accels_for_action ("win.previous-pane", { "<Shift>F6" });
+        set_accels_for_action ("win.find-next", { "F3" });
+        set_accels_for_action ("win.find-previous", { "<Shift>F3" });
+        set_accels_for_action ("win.autosum::sum", { "<Alt>equal" });
+        set_accels_for_action ("win.filter", { "<Control><Shift>l" });
+        set_accels_for_action ("win.select-object", { "<Control><Alt>5" });
     }
 }

@@ -67,7 +67,7 @@ public class Cellmere.SheetTabs : Gtk.Box {
                 label.attributes = attributes;
             }
         }
-        var button = new Gtk.ToggleButton () { child = label, active = active, css_classes = { "flat" } };
+        var button = new Gtk.ToggleButton () { child = label, active = active, css_classes = { "flat", "toggle" } };
         button.update_property (Gtk.AccessibleProperty.LABEL, tab.name, -1);
         button.clicked.connect (() => {
             button.active = true;
@@ -83,7 +83,37 @@ public class Cellmere.SheetTabs : Gtk.Box {
             }
         });
         button.add_controller (menu_click);
+        var keys = new Gtk.EventControllerKey ();
+        keys.key_pressed.connect ((key) => {
+            if (key != Gdk.Key.F2) {
+                return false;
+            }
+            rename (index);
+            return true;
+        });
+        button.add_controller (keys);
+        button.set_data<int> ("sheet", index);
         return button;
+    }
+
+    /** Puts the keyboard on the active sheet's tab (F6). */
+    public bool focus_active () {
+        for (var child = tabs.get_first_child (); child != null; child = child.get_next_sibling ()) {
+            if (child.get_data<int> ("sheet") == sheet.state.sheet) {
+                return child.grab_focus ();
+            }
+        }
+        return false;
+    }
+
+    /** The Menu key or Shift+F10 on a focused tab. */
+    public void show_focused_menu () {
+        var focus = ((Gtk.Window) get_root ()).focus_widget;
+        for (var child = tabs.get_first_child (); child != null; child = child.get_next_sibling ()) {
+            if (child == focus) {
+                show_menu (child, child.get_data<int> ("sheet"));
+            }
+        }
     }
 
     private async void activate_sheet (int index) {
@@ -114,6 +144,7 @@ public class Cellmere.SheetTabs : Gtk.Box {
         item (box, popover, _("Unhide All"), () => unhide_all.begin ());
         item (box, popover, _("Delete…"), () => remove_sheet.begin (index));
         popover.popup ();
+        popover.present ();
     }
 
     private delegate void ItemFunc ();
@@ -130,13 +161,13 @@ public class Cellmere.SheetTabs : Gtk.Box {
         box.append (button);
     }
 
-    private void move (int from, int to) {
+    public void move (int from, int to) {
         if (to >= 0 && to < sheet.state.tabs.length) {
             sheet.run.begin ("sheet.move", "{\"sheet\":%d,\"to\":%d}".printf (from, to));
         }
     }
 
-    private async void unhide_all () {
+    public async void unhide_all () {
         for (int i = 0; i < sheet.state.tabs.length; i++) {
             if (!sheet.state.tabs[i].shown) {
                 yield sheet.run ("sheet.unhide", "{\"sheet\":%d}".printf (i));
@@ -144,7 +175,7 @@ public class Cellmere.SheetTabs : Gtk.Box {
         }
     }
 
-    private void rename (int index) {
+    public void rename (int index) {
         var entry = new Gtk.Entry () { text = sheet.state.tabs[index].name, activates_default = true };
         var form = new Form ();
         form.row (_("Name"), entry);
@@ -158,7 +189,7 @@ public class Cellmere.SheetTabs : Gtk.Box {
         panel.show_over (this);
     }
 
-    private async void remove_sheet (int index) {
+    public async void remove_sheet (int index) {
         var dialog = new AlertDialog (_("Delete the sheet “%s”?").printf (sheet.state.tabs[index].name),
                                       _("Everything on it will be removed."));
         dialog.add_response ("cancel", _("Cancel"));

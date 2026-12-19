@@ -25,12 +25,17 @@ public class Cellmere.Engine.Session : OculusCraft.EngineSession {
         public CellmereEngine.Session engine = new CellmereEngine.Session ();
     }
 
-    public Session () {
-        base ("cellmere-engine", () => new Handle ());
+    // A static factory: a lambda here would capture this before it is constructed.
+    private static Object create_handle () {
+        return new Handle ();
     }
 
-    private void submit (owned JobFunc func) {
-        worker.submit ((handle) => func (((Handle) handle).engine));
+    public Session () {
+        base ("cellmere-engine", create_handle);
+    }
+
+    private async void on_engine (owned JobFunc func) {
+        yield run_on_worker ((handle) => func (((Handle) handle).engine));
     }
 
     // Copies a string the engine allocated and gives the original back to it.
@@ -62,74 +67,56 @@ public class Cellmere.Engine.Session : OculusCraft.EngineSession {
 
     public async Result open (string path, string? options = null) {
         Result? result = null;
-        SourceFunc resume = open.callback;
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             result = collect (handle, handle.open (path, options));
-            Idle.add ((owned) resume);
         });
-        yield;
         return result;
     }
 
     /** A new untitled workbook: blank, or a built-in sample ("budget", "sales", "grades"). */
     public async Result new_workbook (string? sample = null) {
         Result? result = null;
-        SourceFunc resume = new_workbook.callback;
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             result = collect (handle, handle.new_workbook (sample));
-            Idle.add ((owned) resume);
         });
-        yield;
         return result;
     }
 
     public async Result execute (string command, string? params_json = null) {
         Result? result = null;
-        SourceFunc resume = execute.callback;
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             result = collect (handle, handle.run (command, params_json));
-            Idle.add ((owned) resume);
         });
-        yield;
         return result;
     }
 
     public async Viewport? viewport (string request) {
         Viewport? view = null;
-        SourceFunc resume = viewport.callback;
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             var node = parse (take (handle.viewport_raw (request)));
             if (node != null) {
                 view = new Viewport (node.get_object ());
             }
-            Idle.add ((owned) resume);
         });
-        yield;
         return view;
     }
 
     public async void axes (int sheet, out Json.Object? rows, out Json.Object? columns) {
         Json.Node? r = null;
         Json.Node? c = null;
-        SourceFunc resume = axes.callback;
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             r = parse (take (handle.axis_raw (sheet, 0)));
             c = parse (take (handle.axis_raw (sheet, 1)));
-            Idle.add ((owned) resume);
         });
-        yield;
         rows = r != null ? r.get_object () : null;
         columns = c != null ? c.get_object () : null;
     }
 
     public async Json.Array? chart (int sheet, uint32 id, float width, float height) {
         Json.Node? node = null;
-        SourceFunc resume = chart.callback;
-        submit ((handle) => {
+        yield on_engine ((handle) => {
             node = parse (take (handle.chart_raw (sheet, id, width, height)));
-            Idle.add ((owned) resume);
         });
-        yield;
         return node != null ? node.get_object ().get_array_member ("primitives") : null;
     }
 }

@@ -7,36 +7,25 @@ using OculusCraft;
 
 // One workbook per window, laid out and behaving like Quill. Every file the window touches comes
 // from a file chooser, a drop or the system, so the sandbox needs no file permissions.
-public class Cellmere.MainWindow : OculusCraft.AppWindow {
+public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
     private Engine.Session session;
     public SheetView sheet_view { get; private set; }
     private FormatBar format_bar;
     private FormulaBar formula_bar;
-    private FindBar find_bar;
+    private OculusCraft.FindBar find_bar;
+    private SheetFinder finder;
     public MacroBar macro_bar { get; private set; }
     private SheetTabs sheet_tabs;
     private StatusBar status_bar;
     private Gtk.Stack stack;
-    private Adw.ToastOverlay toast_overlay;
     private Gtk.Label title_label;
     private Gtk.Revealer notice = new Gtk.Revealer ();
     private Gtk.Label notice_text = new Gtk.Label ("") { xalign = 0, wrap = true, hexpand = true };
     private Menu recent_section;
 
-    private string document_name = "";
-    private bool opening = false;
-    private bool close_confirmed = false;
-    private bool busy_saving = false;
-    private string recovery_id = Application.recovery.new_id ();
-    private uint autosave_source = 0;
-    private int64 autosaved_generation = -1;
     private OculusCraft.Recovery.Entry? pending_recovery = null;
-    private bool recovered = false;
-    private string? lossy_confirmed_path = null;
-    private uint inhibit_cookie = 0;
 
     private const string[] OPENABLE = { "xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "xlsb", "ods", "csv", "tsv", "tab", "txt", "slk", "html", "htm" };
-    private const string[] WRITABLE = { "xlsx", "xlsm", "csv", "tsv" };
     private const string[] SAVE_FORMATS = { "xlsx", "xlsm", "csv", "tsv" };
 
     private static string[] save_format_names () {
@@ -45,17 +34,12 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
     }
 
     public MainWindow (Gtk.Application app) {
-        Object (application: app, title: _("Cellmere"));
+        Object (application: app, title: _("Cellmere"), recovery: Application.recovery);
     }
 
     construct {
         session = new Engine.Session ();
         sheet_view = new SheetView (session);
-        autosave_source = Timeout.add_seconds (30, () => {
-            autosave.begin ();
-            return Source.CONTINUE;
-        });
-
         default_width = Application.settings.get_int ("window-width");
         default_height = Application.settings.get_int ("window-height");
         if (Application.settings.get_boolean ("window-maximized")) {
@@ -78,7 +62,8 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
 
         format_bar = new FormatBar ();
         formula_bar = new FormulaBar (sheet_view);
-        find_bar = new FindBar (sheet_view);
+        finder = new SheetFinder (sheet_view);
+        find_bar = new OculusCraft.FindBar (finder);
         sheet_tabs = new SheetTabs (sheet_view);
         status_bar = new StatusBar (sheet_view, sheet_tabs);
         macro_bar = new MacroBar (sheet_view);
@@ -116,6 +101,10 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         // The placeholder's natural height is large; scrolling lets the window shrink below it.
         stack.add_named (new Gtk.ScrolledWindow () { child = welcome, hscrollbar_policy = Gtk.PolicyType.NEVER }, "welcome");
         stack.add_named (editor, "workbook");
+        // The places F6 goes round, in this order; the grid keeps Tab for moving between cells.
+        panes = { sheet_view, formula_bar, format_bar, get_titlebar (), find_bar, macro_bar, sheet_tabs,
+                  status_bar.zoom };
+        OculusCraft.Style.add_context_menu_keys (sheet_tabs, () => sheet_tabs.show_focused_menu ());
 
         var file_drop = new Gtk.DropTarget (typeof (Gdk.FileList), Gdk.DragAction.COPY);
         file_drop.drop.connect ((value, x, y) => {
@@ -135,7 +124,7 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         });
         stack.add_controller (file_drop);
 
-        toast_overlay = new Adw.ToastOverlay () { child = stack };
+        toast_overlay.child = stack;
         child = toast_overlay;
 
         sheet_view.state_changed.connect (on_state_changed);
@@ -145,7 +134,6 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         sheet_view.requested.connect (on_request);
         sheet_view.invalid.connect (on_invalid);
 
-        close_request.connect (on_close_request);
     }
 
     // Header bar buttons use the full-colour 24px icons, as the other Oculus apps do.
@@ -181,7 +169,6 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         title_label.add_css_class ("title");
 
         var header = new Gtk.HeaderBar () { title_widget = title_label };
-        header.add_css_class (Granite.STYLE_CLASS_FLAT);
         header.pack_start (toolbar_button ("document-new", "win.new", _("New Spreadsheet")));
         header.pack_start (toolbar_button ("document-open", "win.open", _("Open…")));
         header.pack_start (toolbar_button ("document-save", "win.save", _("Save")));
@@ -194,25 +181,45 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
     private Gtk.Popover build_menu () {
         var menu = new Menu ();
         var view = new Menu ();
+        view.append (_("Select Chart or WordArt"), "win.select-object");
         view.append (_("Freeze Panes at Selection"), "win.freeze");
         view.append (_("Unfreeze Panes"), "win.unfreeze");
         view.append (_("Full Screen"), "win.full-screen");
-        menu.append_section (null, view);
 
         var insert = new Menu ();
-        insert.append (_("WordArt…"), "win.insert-word-art");
-        insert.append (_("Format WordArt…"), "win.format-word-art");
-        insert.append (_("Delete WordArt"), "win.delete-word-art");
+        insert.append_submenu (_("Insert Chart"), FormatBar.chart_menu ());
+        var art = new Menu ();
+        art.append (_("Insert WordArt…"), "win.insert-word-art");
+        art.append (_("Format WordArt…"), "win.format-word-art");
+        art.append (_("Delete WordArt"), "win.delete-word-art");
+        art.append (_("Select Chart Data…"), "win.select-chart-data");
+        insert.append_submenu (_("Objects"), art);
+        insert.append_submenu (_("Rows and Columns"), lines_menu ());
+        insert.append_submenu (_("Sheet"), sheet_menu ());
+        insert.append_submenu (_("View"), view);
         menu.append_section (null, insert);
 
         var data = new Menu ();
-        data.append (_("Sort A to Z"), "win.sort-ascending");
-        data.append (_("Sort Z to A"), "win.sort-descending");
-        data.append (_("Custom Sort…"), "win.sort");
-        data.append (_("Remove Duplicates…"), "win.remove-duplicates");
-        data.append (_("Subtotal…"), "win.subtotal");
-        data.append (_("Advanced Filter…"), "win.advanced-filter");
-        data.append (_("Select Chart Data…"), "win.select-chart-data");
+        var sort = new Menu ();
+        sort.append (_("Sort A to Z"), "win.sort-ascending");
+        sort.append (_("Sort Z to A"), "win.sort-descending");
+        sort.append (_("Custom Sort…"), "win.sort");
+        data.append_submenu (_("Sort"), sort);
+        var filter = new Menu ();
+        filter.append (_("AutoFilter On or Off"), "win.filter");
+        filter.append (_("Filter by Selected Value"), "win.filter-by-value");
+        filter.append (_("Filter by Condition…"), "win.filter-condition");
+        filter.append (_("Clear Filter"), "win.clear-filter");
+        filter.append (_("Advanced Filter…"), "win.advanced-filter");
+        data.append_submenu (_("Filter"), filter);
+        data.append_submenu (_("AutoSum"), FormatBar.autosum_menu ());
+        data.append_submenu (_("Conditional Formatting"), conditional_menu ());
+        var tools = new Menu ();
+        tools.append (_("Data Validation…"), "win.validation");
+        tools.append (_("Clear Validation"), "win.clear-validation");
+        tools.append (_("Remove Duplicates…"), "win.remove-duplicates");
+        tools.append (_("Subtotal…"), "win.subtotal");
+        data.append_submenu (_("Data Tools"), tools);
         menu.append_section (null, data);
 
         var file = new Menu ();
@@ -234,10 +241,101 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         var popover = new Gtk.PopoverMenu.from_model (menu);
         popover.notify["visible"].connect (() => {
             if (popover.visible) {
-                refresh_recent ();
+                refresh_recent (recent_section, _("No Recent Spreadsheets"));
             }
         });
         return popover;
+    }
+
+    private static Menu lines_menu () {
+        var menu = new Menu ();
+        var rows = new Menu ();
+        rows.append (_("Row Height…"), "win.row-height");
+        rows.append (_("AutoFit Row Height"), "win.autofit-rows");
+        rows.append (_("Hide Rows"), "win.hide-rows");
+        rows.append (_("Unhide Rows"), "win.unhide-rows");
+        menu.append_section (null, rows);
+        var columns = new Menu ();
+        columns.append (_("Column Width…"), "win.column-width");
+        columns.append (_("AutoFit Column Width"), "win.autofit-columns");
+        columns.append (_("Hide Columns"), "win.hide-columns");
+        columns.append (_("Unhide Columns"), "win.unhide-columns");
+        menu.append_section (null, columns);
+        return menu;
+    }
+
+    private static Menu sheet_menu () {
+        var menu = new Menu ();
+        menu.append (_("New Sheet"), "win.insert-sheet");
+        menu.append (_("Rename…"), "win.rename-sheet");
+        menu.append (_("Move Left"), "win.move-sheet-left");
+        menu.append (_("Move Right"), "win.move-sheet-right");
+        menu.append (_("Hide"), "win.hide-sheet");
+        menu.append (_("Unhide All"), "win.unhide-sheets");
+        menu.append (_("Delete…"), "win.delete-sheet");
+        return menu;
+    }
+
+    private static Menu conditional_menu () {
+        var menu = new Menu ();
+        var rules = new Menu ();
+        string[] kinds = { "greater", "less", "between", "equal", "text", "duplicate" };
+        string[] names = { _("Greater Than…"), _("Less Than…"), _("Between…"), _("Equal To…"),
+                           _("Text Contains…"), _("Duplicate Values…") };
+        for (int i = 0; i < kinds.length; i++) {
+            rules.append (names[i], "win.highlight::" + kinds[i]);
+        }
+        menu.append_section (null, rules);
+        var scales = new Menu ();
+        scales.append (_("Data Bars"), "win.conditional::dataBar");
+        scales.append (_("Colour Scale"), "win.conditional::colorScale");
+        scales.append (_("Icon Set"), "win.conditional::iconSet");
+        menu.append_section (null, scales);
+        var clear = new Menu ();
+        clear.append (_("Clear Rules from Selection"), "win.clear-rules");
+        clear.append (_("Clear Rules from Sheet"), "win.clear-sheet-rules");
+        menu.append_section (null, clear);
+        return menu;
+    }
+
+    // --- panes ------------------------------------------------------------------------------
+
+    private Gtk.Widget[] panes = {};
+
+    /** F6 and Shift+F6: the grid, the formula and format bars, the header, the sheet tabs, the zoom. */
+    public void next_pane (int step) {
+        if (stack.visible_child_name != "workbook") {
+            return;
+        }
+        var at = 0;
+        for (int i = 0; i < panes.length; i++) {
+            if (focus_widget != null && (focus_widget == panes[i] || focus_widget.is_ancestor (panes[i]))) {
+                at = i;
+            }
+        }
+        if (sheet_view.is_editing) {
+            sheet_view.commit_edit.begin (false, false, (obj, res) => {
+                if (sheet_view.commit_edit.end (res)) {
+                    next_pane (step);
+                }
+            });
+            return;
+        }
+        for (int tries = 1; tries <= panes.length; tries++) {
+            var i = (at + step * tries % panes.length + panes.length) % panes.length;
+            var pane = panes[i];
+            if (pane == sheet_view) {
+                sheet_view.grab_focus ();
+                return;
+            }
+            if (pane == sheet_tabs && sheet_tabs.focus_active ()) {
+                return;
+            }
+            // A hidden bar has nothing to take the focus, so the cycle goes on past it.
+            if (pane.get_mapped () && pane.child_focus (Gtk.DirectionType.TAB_FORWARD)) {
+                return;
+            }
+        }
     }
 
     // --- actions ----------------------------------------------------------------------------
@@ -276,6 +374,26 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         }
     }
 
+    private delegate void TextFunc (string value);
+
+    // An action with a string target, such as win.chart::pie.
+    private void add_with_text (string name, owned TextFunc func) {
+        var action = new SimpleAction (name, VariantType.STRING);
+        action.activate.connect ((parameter) => func (parameter.get_string ()));
+        add_action (action);
+        need_workbook (action);
+    }
+
+    // Filter by Selected Value: only the rows showing what the active cell shows stay.
+    private void filter_by_value () {
+        var state = sheet_view.state;
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("column").add_string_value (Refs.column_name (state.col));
+        b.set_member_name ("values").begin_array ().add_string_value (sheet_view.shown_text (state.row, state.col));
+        b.end_array ().end_object ();
+        run_command ("data.filterBy", Json.to_string (b.get_root (), false));
+    }
+
     /** Hands a text-field command to the focused entry; false if no entry has focus. */
     private bool forward_to_editable (string action) {
         if (!(focus_widget is Gtk.Editable)) {
@@ -295,7 +413,7 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         need_workbook (add ("save", () => save.begin ()));
         need_workbook (add ("save-as", () => save_as.begin ()));
         need_workbook (add ("export-pdf", () => export_pdf.begin ()));
-        need_workbook (add ("print", () => print_sheet.begin ()));
+        need_workbook (add ("print", () => print_document.begin ()));
         add ("macros", () => macro_bar.choose.begin (this)).set_enabled (false);
 
         need_workbook (add ("undo", () => {
@@ -324,6 +442,45 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         add_command ("underline", "home.underline");
         add_command ("merge-center", "home.mergeCenter");
         add_command ("merge-cells", "home.mergeCells");
+        add_command ("hide-rows", "home.hideRows");
+        add_command ("hide-columns", "home.hideColumns");
+        add_command ("unhide-rows", "home.unhideRows");
+        add_command ("unhide-columns", "home.unhideColumns");
+        add_command ("autofit-rows", "home.autofitRowHeight");
+        add_command ("autofit-columns", "home.autofitColumnWidth");
+        add_command ("recommended-chart", "insert.recommendedCharts");
+        add_command ("filter", "data.filter");
+        add_command ("clear-filter", "data.clearFilter");
+        add_command ("clear-validation", "data.validation", "{\"clear\":true}");
+        add_command ("clear-rules", "home.clearRules");
+        add_command ("clear-sheet-rules", "home.clearRules", "{\"sheet\":true}");
+        add_with_text ("chart", (type) => run_command ("insert.chart", "{\"type\":\"%s\"}".printf (type)));
+        add_with_text ("autosum", (name) => run_command ("formulas.autoSum", "{\"function\":\"%s\"}".printf (name)));
+        add_with_text ("conditional", (type) =>
+            run_command ("home.conditionalFormat", "{\"rule\":{\"type\":\"%s\"}}".printf (type)));
+        add_with_text ("highlight", (kind) => CellDialogs.highlight (sheet_view, this, kind));
+        need_workbook (add ("column-width", () => CellDialogs.size (sheet_view, this, true)));
+        need_workbook (add ("row-height", () => CellDialogs.size (sheet_view, this, false)));
+        need_workbook (add ("validation", () => CellDialogs.validation (sheet_view, this)));
+        need_workbook (add ("filter-condition", () => CellDialogs.filter_by (sheet_view, this)));
+        need_workbook (add ("filter-by-value", () => filter_by_value ()));
+        need_workbook (add ("rename-sheet", () => sheet_tabs.rename (sheet_view.state.sheet)));
+        need_workbook (add ("move-sheet-left", () => sheet_tabs.move (sheet_view.state.sheet, sheet_view.state.sheet - 1)));
+        need_workbook (add ("move-sheet-right", () => sheet_tabs.move (sheet_view.state.sheet, sheet_view.state.sheet + 1)));
+        need_workbook (add ("delete-sheet", () => sheet_tabs.remove_sheet.begin (sheet_view.state.sheet)));
+        need_workbook (add ("unhide-sheets", () => sheet_tabs.unhide_all.begin ()));
+        need_workbook (add ("hide-sheet", () =>
+            run_command ("sheet.hide", "{\"sheet\":%d}".printf (sheet_view.state.sheet))));
+        need_workbook (add ("select-object", () => {
+            if (!sheet_view.select_next_object ()) {
+                toast (_("There is no chart or WordArt on this sheet."));
+            }
+        }));
+        need_workbook (add ("delete-object", () => sheet_view.delete_selected_object ()));
+        need_workbook (add ("find-next", () => find_bar.find_next (true)));
+        need_workbook (add ("find-previous", () => find_bar.find_next (false)));
+        add ("next-pane", () => next_pane (1));
+        add ("previous-pane", () => next_pane (-1));
         add_command ("unmerge", "home.unmergeCells");
         add_command ("insert-rows", "home.insertRows");
         add_command ("insert-columns", "home.insertColumns");
@@ -409,38 +566,16 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         sheet_tabs.sync ();
         status_bar.sync ();
         update_title ();
-        update_inhibit ();
     }
 
     // A bullet before the name marks changes that are not saved; screen readers are told too.
-    private void update_title () {
-        if (document_name == "") {
-            return;
+    public override bool update_title () {
+        var unsaved = base.update_title ();
+        if (document_name != "") {
+            title_label.label = window_title_text ();
+            title_label.update_property (Gtk.AccessibleProperty.DESCRIPTION, unsaved ? _("Unsaved changes") : "", -1);
         }
-        var unsaved = has_unsaved_changes ();
-        var text = unsaved ? "• " + document_name : document_name;
-        title_label.label = text;
-        title = text;
-        title_label.update_property (Gtk.AccessibleProperty.DESCRIPTION, unsaved ? _("Unsaved changes") : "", -1);
-    }
-
-    // Asks the session, through the portal, not to end while changes are unsaved.
-    private void update_inhibit () {
-        var app = application;
-        if (app == null) {
-            return;
-        }
-        if (has_unsaved_changes () && inhibit_cookie == 0) {
-            inhibit_cookie = app.inhibit (this, Gtk.ApplicationInhibitFlags.LOGOUT,
-                                          _("There are unsaved changes in a spreadsheet"));
-        } else if (!has_unsaved_changes () && inhibit_cookie != 0) {
-            app.uninhibit (inhibit_cookie);
-            inhibit_cookie = 0;
-        }
-    }
-
-    private void toast (string message) {
-        toast_overlay.add_toast (new Adw.Toast (message) { use_markup = false });
+        return unsaved;
     }
 
     private void on_request (Json.Object request) {
@@ -513,6 +648,126 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
 
     private bool has_workbook () {
         return sheet_view.state.is_open;
+    }
+
+    // --- DocumentWindow hooks ---------------------------------------------------------------
+
+    public override string app_name { get { return _("Cellmere"); } }
+    public override string document_noun { get { return _("spreadsheet"); } }
+    public override bool has_document { get { return sheet_view.state.is_open; } }
+    public override bool is_dirty { get { return sheet_view.state.dirty; } }
+    public override int64 generation { get { return sheet_view.state.generation; } }
+    public override string? document_path { get { return sheet_view.state.path; } }
+    public override bool read_only { get { return sheet_view.state.read_only; } }
+    public override string[] writable_extensions { owned get { return SAVE_FORMATS; } }
+    public override string[] writable_names { owned get { return save_format_names (); } }
+    public override string unsaved_reason { get { return _("There are unsaved changes in a spreadsheet"); } }
+    protected override int snapshot_kind { get { return sheet_view.state.has_macros ? 1 : 0; } }
+
+    protected override string preferred_extension () {
+        return sheet_view.state.has_macros ? "xlsm" : Application.settings.get_string ("default-format");
+    }
+
+    // Whatever is being typed is entered first.
+    public override async bool prepare () {
+        return !sheet_view.is_editing || (yield sheet_view.commit_edit ());
+    }
+
+    // A running macro is stopped first, so the unsaved question sees the final workbook.
+    protected override async void stop_running () {
+        if (sheet_view.state.macro_running) {
+            yield macro_bar.stop ();
+        }
+    }
+
+    protected override OculusCraft.DocumentWindow new_window () {
+        return new MainWindow (application);
+    }
+
+    protected override void open_failed () {
+        if (!has_workbook ()) {
+            stack.visible_child_name = "welcome";
+        }
+    }
+
+    protected override void saved (string path) {
+        notice.reveal_child = false;
+    }
+
+    protected override void save_window_state () {
+        Application.settings.set_boolean ("window-maximized", maximized);
+        if (!maximized) {
+            Application.settings.set_int ("window-width", default_width);
+            Application.settings.set_int ("window-height", default_height);
+        }
+    }
+
+    protected override bool lossy_warning (string path, out string heading, out string body) {
+        var extension = extension_of (path);
+        heading = "";
+        body = "";
+        if (extension == "csv" || extension == "tsv") {
+            heading = _("Save only the current sheet as text?");
+            body = _("Formatting, formulas, charts and other sheets are not kept. Save a copy as .xlsx to keep everything.");
+            return true;
+        }
+        if (extension != "xlsm" && sheet_view.state.has_macros) {
+            heading = _("Save without the macros?");
+            body = _("Only a .xlsm file can hold this workbook’s macros.");
+            return true;
+        }
+        return false;
+    }
+
+    private static string path_arg (string path) {
+        var b = new Json.Builder ();
+        b.begin_object ().set_member_name ("path").add_string_value (path).end_object ();
+        return Json.to_string (b.get_root (), false);
+    }
+
+    protected override async string? engine_save (string path, bool in_place) {
+        var result = yield session.execute ("cm.save", path_arg (path));
+        if (!result.ok) {
+            yield sheet_view.apply_quietly (result);
+            return result.error;
+        }
+        yield sheet_view.apply (result);
+        return null;
+    }
+
+    protected override async bool engine_snapshot (string path) {
+        var result = yield session.execute ("cm.snapshot", path_arg (path));
+        if (!result.ok) {
+            debug ("Autosave failed: %s", result.error);
+        }
+        return result.ok;
+    }
+
+    protected override async string? engine_export_pdf (string path) {
+        var result = yield session.execute ("cm.exportPdf", path_arg (path));
+        return result.ok ? null : result.error;
+    }
+
+    protected override async void engine_print () throws Error {
+        yield Printing.print (sheet_view, this, document_name);
+    }
+
+    /** The engine has just written the workbook to its own file. */
+    public override void note_saved () {
+        notice.reveal_child = false;
+        base.note_saved ();
+    }
+
+    /** Whether Save would write to the workbook's own file without asking anything. */
+    public bool can_save_in_place () {
+        var state = sheet_view.state;
+        return !recovered && !state.read_only && state.path != null && extension_of (state.path) == "xlsm";
+    }
+
+    /** Opens a copy left behind by a session that did not finish; Save asks where to keep it. */
+    public override void recover (OculusCraft.Recovery.Entry entry) {
+        pending_recovery = entry;
+        base.recover (entry);
     }
 
     /** True while the window has no workbook and nothing is loading. */
@@ -609,62 +864,22 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
             message ("New spreadsheet failed: %s", result.error);
             return;
         }
-        document_name = _("Untitled Spreadsheet");
+        loaded (_("Untitled Spreadsheet"));
         sheet_view.reset ();
         yield sheet_view.apply (result);
         sheet_view.grab_focus ();
     }
 
     private void on_open () {
-        var filter = new Gtk.FileFilter () { name = _("Spreadsheets") };
-        foreach (var extension in OPENABLE) {
-            filter.add_suffix (extension);
-        }
-        var all = new Gtk.FileFilter () { name = _("All Files") };
-        all.add_pattern ("*");
-        var filters = new ListStore (typeof (Gtk.FileFilter));
-        filters.append (filter);
-        filters.append (all);
-        var dialog = new Gtk.FileDialog () {
-            title = _("Open a Spreadsheet"),
-            filters = filters,
-            default_filter = filter
-        };
-        dialog.open.begin (this, null, (obj, res) => {
-            try {
-                open_file (dialog.open.end (res));
-            } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) {
-                    warning ("Open failed: %s", e.message);
-                }
+        choose_open_file.begin (_("Open a Spreadsheet"), _("Spreadsheets"), OPENABLE, (obj, res) => {
+            var file = choose_open_file.end (res);
+            if (file != null) {
+                open_file (file);
             }
         });
     }
 
-    public override void open_file (File file) {
-        open_checked.begin (file);
-    }
-
-    /** Whether a file given now would replace nothing. */
-    public bool is_empty () {
-        return !has_workbook () && !opening;
-    }
-
-    /** Opens `file`, first offering to save changes to the workbook being replaced. */
-    private async void open_checked (File file) {
-        if (opening || (sheet_view.is_editing && !(yield sheet_view.commit_edit ()))) {
-            return;
-        }
-        if (sheet_view.state.macro_running) {
-            yield macro_bar.stop ();
-        }
-        if (has_unsaved_changes ()) {
-            var choice = yield ask_unsaved (
-                _("Save changes to “%s” before opening another spreadsheet?").printf (document_name), _("Discard"));
-            if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
-                return;
-            }
-        }
+    protected override async void load_document (File file) {
         yield load (file, null);
     }
 
@@ -674,6 +889,12 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         if (path == null) {
             show_open_error (name,
                 _("Cellmere can’t read files straight from an online account. Open it from Files, or choose it with Open…"));
+            return;
+        }
+        // Text under a workbook's name would open as one column, and Save would write over the file.
+        if (!looks_like_named (file)) {
+            show_open_error (name,
+                _("This is not an Excel workbook, although its name says so. If it holds text, rename it to .csv or .txt and open it again."));
             return;
         }
         string? options = null;
@@ -698,29 +919,44 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
             show_open_error (name, result.error);
             return;
         }
-        recovered = false;
         notice.reveal_child = false;
-        autosaved_generation = -1;
-        lossy_confirmed_path = null;
         sheet_view.reset ();
         macro_bar.reset ();
         stack.visible_child_name = "workbook";
         if (pending_recovery != null) {
-            document_name = pending_recovery.name;
+            loaded (pending_recovery.name, true);
             pending_recovery = null;
-            recovered = true;
             var b = new Json.Builder ();
             b.begin_object ().set_member_name ("title").add_string_value (document_name).end_object ();
             var detached = yield session.execute ("cm.detach", Json.to_string (b.get_root (), false));
             yield sheet_view.apply (detached);
         } else {
-            document_name = name;
+            loaded (name);
             remember (path);
-            Application.recovery.discard (recovery_id);
             yield sheet_view.apply (result);
             show_notices (path);
         }
         sheet_view.grab_focus ();
+    }
+
+    // An .xlsx-family file is a ZIP package, or an OLE container when it has a password.
+    private static bool looks_like_named (File file) {
+        var lower = (file.get_basename () ?? "").down ();
+        if (!(lower.has_suffix (".xlsx") || lower.has_suffix (".xlsm") || lower.has_suffix (".xltx")
+              || lower.has_suffix (".xltm") || lower.has_suffix (".xlsb"))) {
+            return true;
+        }
+        try {
+            var stream = file.read ();
+            var head = new uint8[4];
+            size_t read;
+            stream.read_all (head, out read);
+            // An empty or unreadable start is left to the engine to report.
+            return read < 4 || (head[0] == 'P' && head[1] == 'K')
+                   || (head[0] == 0xD0 && head[1] == 0xCF && head[2] == 0x11 && head[3] == 0xE0);
+        } catch (Error e) {
+            return true;
+        }
     }
 
     private void show_notices (string path) {
@@ -748,421 +984,6 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         dialog.default_response = "open";
         dialog.close_response = "cancel";
         return (yield dialog.choose (this)) == "open" ? entry.text : null;
-    }
-
-    private void refresh_recent () {
-        recent_section.remove_all ();
-        var items = Gtk.RecentManager.get_default ().get_items ();
-        items.sort ((a, b) => b.get_modified ().compare (a.get_modified ()));
-        var shown = 0;
-        foreach (var item in items) {
-            if (!item.has_application (Environment.get_application_name () ?? "Cellmere") || !item.exists ()) {
-                continue;
-            }
-            var menu_item = new MenuItem (item.get_display_name (), null);
-            menu_item.set_action_and_target_value ("win.open-recent", new Variant.string (item.get_uri ()));
-            recent_section.append_item (menu_item);
-            if (++shown >= 6) {
-                break;
-            }
-        }
-        if (shown == 0) {
-            recent_section.append_item (new MenuItem (_("No Recent Spreadsheets"), "win.none"));
-        }
-    }
-
-    private void remember (string path) {
-        Gtk.RecentManager.get_default ().add_item (File.new_for_path (path).get_uri ());
-    }
-
-    // --- recovery ---------------------------------------------------------------------------
-
-    private async void autosave () {
-        var state = sheet_view.state;
-        if (!state.is_open || !has_unsaved_changes () || busy_saving || opening
-            || state.generation == autosaved_generation) {
-            return;
-        }
-        var generation = state.generation;
-        var b = new Json.Builder ();
-        b.begin_object ().set_member_name ("path")
-            .add_string_value (Application.recovery.document_path (recovery_id, state.has_macros ? 1 : 0)).end_object ();
-        var result = yield session.execute ("cm.snapshot", Json.to_string (b.get_root (), false));
-        if (result.ok) {
-            autosaved_generation = generation;
-            Application.recovery.write_info (recovery_id, document_name);
-        } else {
-            debug ("Autosave failed: %s", result.error);
-        }
-    }
-
-    /** Opens a copy left behind by a session that did not finish; Save asks where to keep it. */
-    public void recover (OculusCraft.Recovery.Entry entry) {
-        pending_recovery = entry;
-        recovery_id = entry.id;
-        load.begin (File.new_for_path (entry.path), null);
-    }
-
-    public override void offer_recovery () {
-        var entries = Application.recovery.pending ();
-        if (entries.length == 0) {
-            return;
-        }
-        var names = new StringBuilder ();
-        foreach (var entry in entries) {
-            names.append ("• ").append (entry.name).append ("\n");
-        }
-        var dialog = new AlertDialog (_("Recover Unsaved Spreadsheets?"),
-            _("Cellmere closed before these spreadsheets were saved:\n\n%s").printf (names.str.strip ()));
-        dialog.add_response ("discard", _("Discard"));
-        dialog.add_response ("later", _("Ask Later"));
-        dialog.add_response ("recover", _("Recover"));
-        dialog.set_response_appearance ("discard", Appearance.DESTRUCTIVE);
-        dialog.set_response_appearance ("recover", Appearance.SUGGESTED);
-        dialog.default_response = "recover";
-        dialog.close_response = "later";
-        dialog.response.connect ((response) => {
-            var first = true;
-            foreach (var entry in entries) {
-                if (response == "discard") {
-                    Application.recovery.discard (entry.id);
-                } else if (response == "recover") {
-                    if (first && is_empty ()) {
-                        recover (entry);
-                    } else {
-                        var window = new MainWindow (application);
-                        window.recover (entry);
-                        window.present ();
-                    }
-                    first = false;
-                }
-            }
-        });
-        dialog.present (this);
-    }
-
-    // --- closing and saving -----------------------------------------------------------------
-
-    private enum UnsavedChoice {
-        CANCEL,
-        DISCARD,
-        SAVE
-    }
-
-    public bool has_unsaved_changes () {
-        return sheet_view.state.is_open && (recovered || sheet_view.state.dirty);
-    }
-
-    /** Closes without asking about unsaved changes (tests, and after the user chose to). */
-    public void force_close () {
-        close_confirmed = true;
-        close ();
-    }
-
-    private bool on_close_request () {
-        // Closing stops a running macro first, so the unsaved question sees the final workbook.
-        if (!close_confirmed && sheet_view.state.macro_running) {
-            macro_bar.stop.begin ((obj, res) => {
-                macro_bar.stop.end (res);
-                close ();
-            });
-            return true;
-        }
-        if (!close_confirmed && sheet_view.is_editing) {
-            sheet_view.commit_edit.begin (false, false, (obj, res) => {
-                if (sheet_view.commit_edit.end (res)) {
-                    close ();
-                }
-            });
-            return true;
-        }
-        if (!close_confirmed && has_unsaved_changes ()) {
-            confirm_close.begin ();
-            return true;
-        }
-        if (autosave_source != 0) {
-            Source.remove (autosave_source);
-            autosave_source = 0;
-        }
-        if (inhibit_cookie != 0) {
-            application.uninhibit (inhibit_cookie);
-            inhibit_cookie = 0;
-        }
-        Application.recovery.discard (recovery_id);
-        Application.settings.set_boolean ("window-maximized", maximized);
-        if (!maximized) {
-            Application.settings.set_int ("window-width", default_width);
-            Application.settings.set_int ("window-height", default_height);
-        }
-        return false;
-    }
-
-    private async UnsavedChoice ask_unsaved (string primary, string discard) {
-        var dialog = new AlertDialog (primary, _("If you don’t save, your changes will be permanently lost."));
-        dialog.add_response ("cancel", _("Cancel"));
-        dialog.add_response ("discard", discard);
-        dialog.add_response ("save", _("Save"));
-        dialog.set_response_appearance ("discard", Appearance.DESTRUCTIVE);
-        dialog.set_response_appearance ("save", Appearance.SUGGESTED);
-        dialog.default_response = "save";
-        dialog.close_response = "cancel";
-        var answer = yield dialog.choose (this);
-        return answer == "save" ? UnsavedChoice.SAVE : answer == "discard" ? UnsavedChoice.DISCARD : UnsavedChoice.CANCEL;
-    }
-
-    private async void confirm_close () {
-        var choice = yield ask_unsaved (
-            _("Save changes to “%s” before closing?").printf (document_name), _("Close Without Saving"));
-        if (choice == UnsavedChoice.CANCEL || (choice == UnsavedChoice.SAVE && !(yield save ()))) {
-            return;
-        }
-        close_confirmed = true;
-        close ();
-    }
-
-    private static string extension_of (string path) {
-        var dot = path.last_index_of_char ('.');
-        return dot >= 0 ? path.substring (dot + 1).down () : "";
-    }
-
-    private static bool is_writable_path (string path) {
-        return extension_of (path) in WRITABLE;
-    }
-
-    /** Saves the workbook. Returns true if its changes are now on disk. */
-    public async bool save () {
-        if (!has_workbook () || busy_saving || (sheet_view.is_editing && !(yield sheet_view.commit_edit ()))) {
-            return false;
-        }
-        var state = sheet_view.state;
-        if (recovered || state.read_only || state.path == null || !is_writable_path (state.path)) {
-            return yield save_as ();
-        }
-        return yield save_to (state.path);
-    }
-
-    /** Whether Save would write to the workbook's own file without asking anything. */
-    public bool can_save_in_place () {
-        var state = sheet_view.state;
-        return !recovered && !state.read_only && state.path != null && extension_of (state.path) == "xlsm";
-    }
-
-    /** The engine has just written the workbook to its own file. */
-    public void note_saved () {
-        autosaved_generation = -1;
-        notice.reveal_child = false;
-        Application.recovery.discard (recovery_id);
-        if (sheet_view.state.path != null) {
-            remember (sheet_view.state.path);
-        }
-    }
-
-    public async bool save_as () {
-        if (!has_workbook () || busy_saving || (sheet_view.is_editing && !(yield sheet_view.commit_edit ()))) {
-            return false;
-        }
-        var preferred = sheet_view.state.has_macros ? "xlsm" : Application.settings.get_string ("default-format");
-        var path = yield choose_file (_("Save As"), suggested_name (preferred), true);
-        return path != null && yield save_to (path);
-    }
-
-    // Some formats cannot hold everything; make sure that is what was meant.
-    private async bool confirm_lossy (string path) {
-        var extension = extension_of (path);
-        string? heading = null;
-        string body = "";
-        if (extension == "csv" || extension == "tsv") {
-            heading = _("Save only the current sheet as text?");
-            body = _("Formatting, formulas, charts and other sheets are not kept. Save a copy as .xlsx to keep everything.");
-        } else if (extension != "xlsm" && sheet_view.state.has_macros) {
-            heading = _("Save without the macros?");
-            body = _("Only a .xlsm file can hold this workbook’s macros.");
-        }
-        if (heading == null || lossy_confirmed_path == path) {
-            return true;
-        }
-        var dialog = new AlertDialog (heading, body) { icon_name = "dialog-warning" };
-        dialog.add_response ("cancel", _("Cancel"));
-        dialog.add_response ("save", _("Save Anyway"));
-        dialog.default_response = "cancel";
-        dialog.close_response = "cancel";
-        if ((yield dialog.choose (this)) != "save") {
-            return false;
-        }
-        lossy_confirmed_path = path;
-        return true;
-    }
-
-    public async bool save_to (string path) {
-        if (!(yield confirm_lossy (path))) {
-            return false;
-        }
-        busy_saving = true;
-        var b = new Json.Builder ();
-        b.begin_object ().set_member_name ("path").add_string_value (path).end_object ();
-        var result = yield session.execute ("cm.save", Json.to_string (b.get_root (), false));
-        busy_saving = false;
-        if (!result.ok) {
-            yield sheet_view.apply_quietly (result);
-            show_save_error (Path.get_basename (path), result.error);
-            return false;
-        }
-        document_name = Path.get_basename (path);
-        recovered = false;
-        autosaved_generation = -1;
-        notice.reveal_child = false;
-        Application.recovery.discard (recovery_id);
-        remember (path);
-        yield sheet_view.apply (result);
-        return true;
-    }
-
-    private async void print_sheet () {
-        if (sheet_view.is_editing && !(yield sheet_view.commit_edit ())) {
-            return;
-        }
-        try {
-            yield Printing.print (sheet_view, this, document_name);
-        } catch (Error e) {
-            toast (_("Couldn’t print “%s”").printf (document_name));
-            message ("Print failed: %s", e.message);
-        }
-    }
-
-    private async void export_pdf () {
-        if (sheet_view.is_editing && !(yield sheet_view.commit_edit ())) {
-            return;
-        }
-        var path = yield choose_file (_("Export as PDF"), suggested_name ("pdf"), false);
-        if (path != null) {
-            yield export_pdf_to (path);
-        }
-    }
-
-    public async bool export_pdf_to (string path) {
-        var b = new Json.Builder ();
-        b.begin_object ().set_member_name ("path").add_string_value (path).end_object ();
-        var result = yield session.execute ("cm.exportPdf", Json.to_string (b.get_root (), false));
-        if (!result.ok) {
-            toast (_("Couldn’t export “%s”").printf (Path.get_basename (path)));
-            message ("Export failed: %s", result.error);
-            return false;
-        }
-        var exported = new Adw.Toast (_("Exported “%s”").printf (Path.get_basename (path))) {
-            use_markup = false,
-            button_label = _("Show in Files")
-        };
-        exported.button_clicked.connect (() => show_in_files.begin (path));
-        toast_overlay.add_toast (exported);
-        return true;
-    }
-
-    private async void show_in_files (string path) {
-        try {
-            yield new Gtk.FileLauncher (File.new_for_path (path)).open_containing_folder (this, null);
-        } catch (Error e) {
-            toast (_("Couldn’t show “%s” in Files").printf (Path.get_basename (path)));
-            message ("Show in Files failed: %s", e.message);
-        }
-    }
-
-    private string suggested_name (string extension) {
-        var name = document_name != "" ? document_name : _("Untitled");
-        var dot = name.last_index_of_char ('.');
-        return "%s.%s".printf (dot > 0 ? name.substring (0, dot) : name, extension);
-    }
-
-    private async string? choose_file (string title, string initial_name, bool spreadsheet) {
-        var dialog = new Gtk.FileDialog () { title = title, initial_name = initial_name };
-        var filters = new ListStore (typeof (Gtk.FileFilter));
-        if (spreadsheet) {
-            var names = save_format_names ();
-            for (int i = 0; i < SAVE_FORMATS.length; i++) {
-                var filter = new Gtk.FileFilter () { name = names[i] };
-                filter.add_suffix (SAVE_FORMATS[i]);
-                filters.append (filter);
-            }
-        } else {
-            var filter = new Gtk.FileFilter () { name = _("PDF Document (.pdf)") };
-            filter.add_suffix ("pdf");
-            filters.append (filter);
-        }
-        dialog.filters = filters;
-        if (sheet_view.state.path != null) {
-            dialog.initial_folder = File.new_for_path (sheet_view.state.path).get_parent ();
-        }
-        try {
-            var file = yield dialog.save (this, null);
-            var path = file.get_path ();
-            if (path == null) {
-                return null;
-            }
-            if (spreadsheet && !is_writable_path (path)) {
-                path += "." + extension_of (initial_name);
-                toast (_("Saving as “%s”").printf (Path.get_basename (path)));
-            } else if (!spreadsheet && !path.down ().has_suffix (".pdf")) {
-                path += ".pdf";
-            }
-            return path;
-        } catch (Error e) {
-            if (!(e is Gtk.DialogError.DISMISSED)) {
-                warning ("File dialog: %s", e.message);
-            }
-            return null;
-        }
-    }
-
-    private void show_save_error (string name, string detail) {
-        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            _("Couldn’t save “%s”").printf (name),
-            _("Your changes are still in the spreadsheet. Try saving under another name or in another folder."),
-            "dialog-error", Gtk.ButtonsType.NONE
-        ) {
-            transient_for = this,
-            modal = true
-        };
-        dialog.show_error_details (detail);
-        dialog.add_button (_("Close"), Gtk.ResponseType.CLOSE);
-        dialog.add_button (_("Save As…"), Gtk.ResponseType.ACCEPT).add_css_class (Granite.CssClass.SUGGESTED);
-        dialog.response.connect ((response) => {
-            dialog.destroy ();
-            if (response == Gtk.ResponseType.ACCEPT) {
-                save_as.begin ();
-            }
-        });
-        dialog.present ();
-        message ("Save failed: %s", detail);
-    }
-
-    private void show_unreachable_error (string name) {
-        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            _("Couldn’t open “%s”").printf (name),
-            _("Dropping this file didn’t give Cellmere permission to read it. Use Open instead."),
-            "dialog-error", Gtk.ButtonsType.CLOSE
-        ) {
-            transient_for = this,
-            modal = true
-        };
-        dialog.response.connect (() => dialog.destroy ());
-        dialog.present ();
-    }
-
-    private void show_open_error (string name, string detail) {
-        if (!has_workbook ()) {
-            stack.visible_child_name = "welcome";
-        }
-        var dialog = new Granite.MessageDialog.with_image_from_icon_name (
-            _("Couldn’t open “%s”").printf (name),
-            _("The file may be damaged, or in a format Cellmere can’t read."),
-            "dialog-error", Gtk.ButtonsType.CLOSE
-        ) {
-            transient_for = this,
-            modal = true
-        };
-        dialog.show_error_details (detail);
-        dialog.response.connect (() => dialog.destroy ());
-        dialog.present ();
-        message ("Open failed: %s", detail);
     }
 
     // --- preferences, shortcuts, about ------------------------------------------------------
@@ -1209,6 +1030,9 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         grid.shortcut (_("Bold"), "win.bold", null);
         grid.shortcut (_("Italic"), "win.italic", null);
         grid.shortcut (_("Underline"), "win.underline", null);
+        grid.shortcut (_("AutoSum"), null, "<Alt>equal");
+        grid.shortcut (_("Select Row"), null, "<Shift>space");
+        grid.shortcut (_("Select Column"), null, "<Control>space");
         grid.shortcut (_("Run Macro…"), "win.macros", null);
         grid.section (_("Find and View"));
         grid.shortcut (_("Find…"), "win.find", null);
@@ -1217,34 +1041,26 @@ public class Cellmere.MainWindow : OculusCraft.AppWindow {
         grid.shortcut (_("Zoom In"), "win.zoom-in", null);
         grid.shortcut (_("Zoom Out"), "win.zoom-out", null);
         grid.shortcut (_("Reset Zoom"), "win.zoom-reset", null);
+        grid.section (_("Moving Around"));
+        grid.shortcut (_("Next Part of the Window"), "win.next-pane", null);
+        grid.shortcut (_("Previous Part of the Window"), "win.previous-pane", null);
+        grid.shortcut (_("Next Sheet"), null, "<Control>Page_Down");
+        grid.shortcut (_("Previous Sheet"), null, "<Control>Page_Up");
+        grid.shortcut (_("End of Row"), null, "End");
+        grid.shortcut (_("Last Used Cell"), null, "<Control>End");
+        grid.shortcut (_("Context Menu"), null, "<Shift>F10");
+        grid.shortcut (_("Select Chart or WordArt"), "win.select-object", null);
+        grid.shortcut (_("Next Match"), "win.find-next", null);
+        grid.shortcut (_("Previous Match"), "win.find-previous", null);
         grid.section (_("General"));
         grid.shortcut (_("Preferences"), "win.preferences", null);
         grid.shortcut (_("Keyboard Shortcuts"), "win.shortcuts", null);
-        var scroll = new Gtk.ScrolledWindow () {
-            child = grid,
-            hscrollbar_policy = Gtk.PolicyType.NEVER,
-            propagate_natural_height = true,
-            max_content_height = 520,
-            min_content_width = 420
-        };
-        new Panel (_("Keyboard Shortcuts"), scroll).show_over (this);
+        show_shortcuts_panel (grid);
     }
 
     private void show_about () {
-        var dialog = new Gtk.AboutDialog () {
-            transient_for = this,
-            modal = true,
-            program_name = _("Cellmere"),
-            logo_icon_name = "com.oculusdesktop.cellmere",
-            version = VERSION,
-            comments = _("Work with spreadsheets. Cellmere is not affiliated with or endorsed by Microsoft."),
-            website = "https://oculusdesktop.com/",
-            copyright = "© 2026 Oculus Desktop Project",
-            license_type = Gtk.License.GPL_3_0,
-            authors = { "Oculus Desktop Project" },
-            translator_credits = _("translator-credits")
-        };
-        dialog.add_credit_section (_("Spreadsheet engine"), { "GridCraft https://github.com/storytold/gridcraft" });
-        dialog.present ();
+        show_about_dialog ("com.oculusdesktop.cellmere", VERSION,
+            _("Work with spreadsheets. Cellmere is not affiliated with or endorsed by Microsoft."),
+            _("Spreadsheet engine"), { "GridCraft https://github.com/storytold/gridcraft" });
     }
 }
