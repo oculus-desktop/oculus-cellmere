@@ -7,6 +7,8 @@
 //! code plus a message from `cm_session_error`, never an abort of the host application.
 
 pub mod macros;
+pub mod region;
+pub mod rich;
 pub mod save;
 pub mod session;
 pub mod view;

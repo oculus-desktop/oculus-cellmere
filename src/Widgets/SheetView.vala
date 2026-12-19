@@ -89,6 +89,15 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private int point_end = -1;
 
     private Gtk.IMContext input = new Gtk.IMMulticontext ();
+
+    /** Typing and keys that arrive while a commit or a move is still on its way to the engine. */
+    private class Held {
+        public string? text;
+        public uint key;
+        public Gdk.ModifierType mods;
+    }
+    private Queue<Held> held = new Queue<Held> ();
+    private int holding = 0;
     private bool dragging = false;
 
     // The selected WordArt, and the drag in progress on it: 0 move, 1-8 resize handle (clockwise from top-left), 9 rotate.
@@ -177,7 +186,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         editor.add_controller (editor_click);
 
         input.set_client_widget (this);
-        input.commit.connect ((text) => begin_edit (text));
+        input.commit.connect ((text) => type_text (text));
         // Shift+Space selects rows, so it is taken before the input method turns it into a space.
         var chords = new Gtk.EventControllerKey () { propagation_phase = Gtk.PropagationPhase.CAPTURE };
         chords.key_pressed.connect ((key, code, mods) => {
@@ -185,7 +194,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 || Gdk.ModifierType.CONTROL_MASK in mods) {
                 return false;
             }
-            run.begin ("selection.row");
+            run_held ("selection.row");
             return true;
         });
         add_controller (chords);
@@ -874,7 +883,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("range").add_string_value (range);
         b.set_member_name ("active").add_string_value (active).end_object ();
-        run.begin ("selection.set", Json.to_string (b.get_root (), false));
+        run_held ("selection.set", Json.to_string (b.get_root (), false));
     }
 
     // --- editing --------------------------------------------------------------------------
@@ -972,6 +981,17 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         if (!editing) {
             return true;
         }
+        holding++;
+        var entered_ok = yield send_edit (force, fill);
+        if (!entered_ok) {
+            // The text stays in the editor to be put right; what was typed after it is dropped.
+            held.clear ();
+        }
+        release ();
+        return entered_ok;
+    }
+
+    private async bool send_edit (bool force, bool fill) {
         var text = editor.text;
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("input").add_string_value (text);
@@ -1005,13 +1025,83 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private async void commit_and_move (int dr, int dc) {
+        holding++;
         if (yield commit_edit ()) {
             yield run ("selection.move", "{\"dr\":%d,\"dc\":%d}".printf (dr, dc));
         }
+        release ();
+    }
+
+    // A command that moves the selection: keys that follow wait until it has.
+    private void run_held (string command, string? params_json = null) {
+        holding++;
+        run.begin (command, params_json, (obj, res) => {
+            run.end (res);
+            release ();
+        });
+    }
+
+    private void release () {
+        holding--;
+        while (holding == 0 && !held.is_empty ()) {
+            var next = held.pop_head ();
+            if (next.text != null) {
+                type_text (next.text);
+            } else if (!editing) {
+                on_key (next.key, 0, next.mods);
+            } else if (!on_editor_key (next.key, 0, next.mods)) {
+                // What the entry itself would have done.
+                var at = editor.get_position ();
+                if (next.key == Gdk.Key.BackSpace && at > 0) {
+                    editor.delete_text (at - 1, at);
+                } else if (next.key == Gdk.Key.Delete) {
+                    editor.delete_text (at, at + 1);
+                }
+            }
+        }
+    }
+
+    private void hold (string? text, uint key = 0, Gdk.ModifierType mods = 0) {
+        var entry = new Held ();
+        entry.text = text;
+        entry.key = key;
+        entry.mods = mods;
+        held.push_tail ((owned) entry);
+    }
+
+    /** Text from the keyboard or input method, for the active cell or the open editor. */
+    private void type_text (string text) {
+        if (holding > 0) {
+            hold (text);
+        } else if (editing) {
+            editor.delete_selection ();
+            var at = editor.get_position ();
+            editor.insert_text (text, -1, ref at);
+            editor.set_position (at);
+        } else {
+            begin_edit (text);
+        }
+    }
+
+    private static bool is_modifier (uint key) {
+        return key >= Gdk.Key.Shift_L && key <= Gdk.Key.Hyper_R || key == Gdk.Key.ISO_Level3_Shift
+               || key == Gdk.Key.Num_Lock;
     }
 
     private bool on_editor_key (uint key, uint code, Gdk.ModifierType mods) {
         var shift = Gdk.ModifierType.SHIFT_MASK in mods;
+        if (holding > 0) {
+            // The editor still shows the entry being sent: anything typed now is for what comes next.
+            if (!is_modifier (key)) {
+                var c = (unichar) Gdk.keyval_to_unicode (key);
+                if (c.isprint () && (mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)) == 0) {
+                    hold (c.to_string ());
+                } else {
+                    hold (null, key, mods);
+                }
+            }
+            return true;
+        }
         if (hints.visible) {
             switch (key) {
                 case Gdk.Key.Up: hints.step (-1); return true;
@@ -1076,10 +1166,12 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return true;
         }
         var jump = Gdk.ModifierType.CONTROL_MASK in mods;
+        holding++;
         commit_edit.begin (false, false, (obj, res) => {
             if (commit_edit.end (res)) {
                 move (dr, dc, shift, jump);
             }
+            release ();
         });
         return true;
     }
@@ -1115,7 +1207,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     // --- input ----------------------------------------------------------------------------
 
     private void move (int dr, int dc, bool extend, bool jump = false, bool page = false) {
-        run.begin ("selection.move", "{\"dr\":%d,\"dc\":%d,\"extend\":%s,\"jump\":%s,\"page\":%s}".printf (
+        run_held ("selection.move", "{\"dr\":%d,\"dc\":%d,\"extend\":%s,\"jump\":%s,\"page\":%s}".printf (
             dr, dc, extend.to_string (), jump.to_string (), page.to_string ()));
     }
 
@@ -1124,7 +1216,29 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         return editing ? on_editor_key (key, 0, mods) : on_key (key, 0, mods);
     }
 
+    // The keys the grid acts on.
+    private static bool grid_key (uint key, Gdk.ModifierType mods) {
+        if (Gdk.ModifierType.CONTROL_MASK in mods) {
+            var lower = Gdk.keyval_to_lower (key);
+            if (lower == Gdk.Key.c || lower == Gdk.Key.x || lower == Gdk.Key.v || lower == Gdk.Key.a
+                || lower == Gdk.Key.d || lower == Gdk.Key.r || key == Gdk.Key.space) {
+                return true;
+            }
+            if (key == Gdk.Key.Tab || key == Gdk.Key.ISO_Left_Tab) {
+                return false;
+            }
+        }
+        uint[] keys = { Gdk.Key.Up, Gdk.Key.Down, Gdk.Key.Left, Gdk.Key.Right, Gdk.Key.Page_Up, Gdk.Key.Page_Down,
+                        Gdk.Key.Return, Gdk.Key.KP_Enter, Gdk.Key.Tab, Gdk.Key.ISO_Left_Tab, Gdk.Key.Home,
+                        Gdk.Key.End, Gdk.Key.F2, Gdk.Key.BackSpace, Gdk.Key.Delete, Gdk.Key.Escape };
+        return key in keys;
+    }
+
     private bool on_key (uint key, uint code, Gdk.ModifierType mods) {
+        if (holding > 0 && grid_key (key, mods)) {
+            hold (null, key, mods);
+            return true;
+        }
         if (!state.is_open || editing) {
             return false;
         }
@@ -1139,11 +1253,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return false;
         }
         if (control && (key == Gdk.Key.Page_Up || key == Gdk.Key.Page_Down)) {
-            run.begin (key == Gdk.Key.Page_Up ? "sheet.previous" : "sheet.next");
+            run_held (key == Gdk.Key.Page_Up ? "sheet.previous" : "sheet.next");
             return true;
         }
         if (control && key == Gdk.Key.space) {
-            run.begin (shift ? "edit.selectAll" : "selection.column");
+            run_held (shift ? "edit.selectAll" : "selection.column");
             return true;
         }
         if (control) {
@@ -1151,7 +1265,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 case Gdk.Key.c: copy.begin (); return true;
                 case Gdk.Key.x: copy.begin (true); return true;
                 case Gdk.Key.v: paste.begin (); return true;
-                case Gdk.Key.a: run.begin ("edit.selectAll"); return true;
+                case Gdk.Key.a: run_held ("edit.selectAll"); return true;
                 case Gdk.Key.d: run.begin ("edit.fillDown"); return true;
                 case Gdk.Key.r: run.begin ("edit.fillRight"); return true;
                 default: break;
@@ -1220,6 +1334,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var anchor_col = state.anchor_col;
         var far = int.min (int.max (columns.used, 0) + 1, columns.count - 1);
         var cell = Refs.cell (row, far);
+        holding++;
         yield run ("selection.set", "{\"range\":\"%s\"}".printf (cell));
         yield run ("selection.move", "{\"dr\":0,\"dc\":-1,\"jump\":true}");
         if (extend) {
@@ -1228,6 +1343,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                                 int.max (anchor_row, row), int.max (anchor_col, col)),
                     Refs.cell (anchor_row, anchor_col));
         }
+        release ();
     }
 
     // --- objects from the keyboard ----------------------------------------------------------

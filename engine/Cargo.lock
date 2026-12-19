@@ -143,8 +143,10 @@ dependencies = [
  "gridcraft-chart",
  "gridcraft-engine",
  "gridcraft-vba",
+ "gridcraft-xlsx",
  "oculus-craft-ffi",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

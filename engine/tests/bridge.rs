@@ -277,3 +277,27 @@ fn advanced_filter_and_chart_data_parameters_are_accepted() {
     b.run("chart.selectData", json!({"chart": id, "range": "Sheet1!A1:B3", "byRows": false})).unwrap();
     b.run("object.delete", json!({"kind": "chart", "id": id})).unwrap();
 }
+
+#[test]
+fn mixed_formatting_inside_a_cell_is_reported() {
+    let mut b = Workbench::new();
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/rich-text.xlsx");
+    b.open(path, json!({})).unwrap();
+    assert_eq!(b.state()["richText"], true);
+    b.new_workbook(None).unwrap();
+    assert_eq!(b.state()["richText"], false);
+}
+
+#[test]
+fn part_of_a_column_offers_the_whole_rows() {
+    let mut b = bench();
+    for (cell, input) in [("A1", "Name"), ("B1", "Qty"), ("A2", "Cow"), ("B2", "3"), ("A3", "Ant"), ("B3", "1")] {
+        set(&mut b, cell, input);
+    }
+    b.run("selection.set", json!({"range": "B2:B3"})).unwrap();
+    let asked = b.run("cm.expansion", Value::Null).unwrap();
+    assert_eq!(asked["sort"], "A2:B3");
+    assert_eq!(asked["whole"], "A1:B3");
+    b.run("selection.set", json!({"range": "A2:B3"})).unwrap();
+    assert_eq!(b.run("cm.expansion", Value::Null).unwrap(), Value::Null);
+}

@@ -266,6 +266,9 @@ private async void drive (Cellmere.Application app) {
     // In the dark style, which is where the header's menus and the sheet's accent are hardest to see.
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+    yield fast_typing (app);
+    yield part_of_a_table (app);
+    yield refused_and_warned (app);
     yield popovers (app);
     yield usability (app);
     yield objects_by_keyboard (app);
@@ -326,6 +329,102 @@ private void submenus (MenuModel model, GenericArray<string> names) {
             submenus (part, names);
         }
     }
+}
+
+// Keys that arrive before the entry before them has been sent are not lost.
+private async void fast_typing (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    sheet.begin_edit ("1");
+    sheet.press_key (Gdk.Key.Return, 0);
+    sheet.press_key (Gdk.Key.@2, 0);
+    sheet.press_key (Gdk.Key.Return, 0);
+    sheet.press_key (Gdk.Key.@3, 0);
+    sheet.press_key (Gdk.Key.Return, 0);
+    yield settle (900);
+    assert (!sheet.is_editing);
+    assert ((yield shown (sheet, "A1")) == "1");
+    assert ((yield shown (sheet, "A2")) == "2");
+    assert ((yield shown (sheet, "A3")) == "3");
+    window.force_close ();
+}
+
+// Sorting or removing duplicates in one column of a table asks first, and keeps the rows whole.
+private async void part_of_a_table (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    string[] names = { "Name", "Cow", "Ant", "Cow" };
+    string[] counts = { "Qty", "3", "1", "3" };
+    for (int i = 0; i < names.length; i++) {
+        yield enter (sheet, "A%d".printf (i + 1), names[i]);
+        yield enter (sheet, "B%d".printf (i + 1), counts[i]);
+    }
+    yield sheet.run ("selection.set", "{\"range\":\"A2:A4\",\"active\":\"A2\"}");
+    window.activate_action ("sort-ascending", null);
+    var ask = yield dialog_on_screen ();
+    screenshot (ask, "expand-selection");
+    ask.response (2);   // Cancel, Selection Only, Expand Selection
+    yield settle (500);
+    assert ((yield shown (sheet, "A2")) == "Ant");
+    assert ((yield shown (sheet, "B2")) == "1");
+
+    yield sheet.run ("selection.set", "{\"range\":\"A1:A4\",\"active\":\"A1\"}");
+    window.activate_action ("remove-duplicates", null);
+    var again = yield dialog_on_screen ();
+    again.response (2);
+    yield settle (500);
+    assert (sheet.state.ranges[0].c0 == 0 && sheet.state.ranges[0].c1 == 1);
+    var panel = top_dialog ();
+    screenshot (panel, "remove-duplicates-expanded");
+    ((Granite.Dialog) panel).response (Gtk.ResponseType.ACCEPT);
+    yield settle (500);
+    assert ((yield shown (sheet, "A3")) == "Cow");
+    assert ((yield shown (sheet, "B3")) == "3");
+    assert ((yield shown (sheet, "B4")) == "");
+    window.force_close ();
+}
+
+// A PDF is not opened as text, and a file with mixed formatting inside cells is not saved unasked.
+private async void refused_and_warned (Cellmere.Application app) {
+    string folder, path, rich;
+    try {
+        folder = DirUtils.make_tmp ("cellmere-pdf-XXXXXX");
+        path = Path.build_filename (folder, "page.pdf");
+        rich = Path.build_filename (folder, "rich.xlsx");
+        FileUtils.set_contents (path, "%PDF-1.7\nnot a spreadsheet\n");
+        File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/rich-text.xlsx")
+            .copy (File.new_for_path (rich), FileCopyFlags.NONE);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.open_file (File.new_for_path (path));
+    var refused = yield dialog_on_screen ();
+    assert (!window.sheet_view.state.is_open);
+    refused.destroy ();
+
+    window.open_file (File.new_for_path (rich));
+    yield settle (1500);
+    assert (window.sheet_view.state.rich_text);
+    var before = bytes_of (File.new_for_path (rich));
+    window.save_to.begin (rich, true);
+    var warning = yield dialog_on_screen ();
+    yield settle (400);
+    screenshot (warning, "rich-text-warning");
+    warning.response (0);   // Cancel, Save Anyway
+    yield settle (300);
+    assert (bytes_of (File.new_for_path (rich)).compare (before) == 0);
+    window.force_close ();
+    FileUtils.remove (path);
+    FileUtils.remove (rich);
+    DirUtils.remove (folder);
 }
 
 // Every popover and context menu, opened and measured.

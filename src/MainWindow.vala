@@ -374,6 +374,42 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         }
     }
 
+    // One column of a wider table is selected: as Excel does, ask whether the rest of each row comes
+    // along before `then` rearranges or removes cells.
+    private async void expanding (bool sorting, owned ActionFunc then) {
+        if (!(yield prepare ())) {
+            return;
+        }
+        var result = yield sheet_view.run ("cm.expansion");
+        if (result.ok && result.value != null && result.value.get_node_type () == Json.NodeType.OBJECT) {
+            var dialog = new AlertDialog (_("Include the rest of the table?"),
+                sorting ? _("There is data next to your selection. Sorting only the selection would separate it from the rest of its rows.")
+                        : _("There is data next to your selection. Removing duplicates from the selection only would shift it against the rest of its rows.")) {
+                icon_name = "dialog-warning"
+            };
+            dialog.add_response ("cancel", _("Cancel"));
+            dialog.add_response ("current", _("Selection Only"));
+            dialog.add_response ("expand", _("Expand Selection"));
+            dialog.set_response_appearance ("expand", Appearance.SUGGESTED);
+            dialog.default_response = "expand";
+            dialog.close_response = "cancel";
+            var answer = yield dialog.choose (this);
+            sheet_view.grab_focus ();
+            if (answer == "cancel") {
+                return;
+            }
+            if (answer == "expand") {
+                var b = new Json.Builder ();
+                b.begin_object ().set_member_name ("range")
+                 .add_string_value (result.value.get_object ().get_string_member (sorting ? "sort" : "whole"));
+                b.set_member_name ("active")
+                 .add_string_value (Refs.cell (sheet_view.state.row, sheet_view.state.col)).end_object ();
+                yield sheet_view.run ("selection.set", Json.to_string (b.get_root (), false));
+            }
+        }
+        then ();
+    }
+
     private delegate void TextFunc (string value);
 
     // An action with a string target, such as win.chart::pie.
@@ -509,15 +545,17 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
                 sheet_view.delete_selected_object ();
             }
         }));
-        need_workbook (add ("remove-duplicates", () => DataDialogs.remove_duplicates (sheet_view, this)));
+        need_workbook (add ("remove-duplicates",
+                            () => expanding.begin (false, () => DataDialogs.remove_duplicates (sheet_view, this))));
         need_workbook (add ("subtotal", () => {
             if (!DataDialogs.subtotal (sheet_view, this)) {
                 toast (_("Select the table’s cells first, with at least two columns."));
             }
         }));
-        add_command ("sort", "data.sort", "{}");
-        add_command ("sort-ascending", "data.sortAscending");
-        add_command ("sort-descending", "data.sortDescending");
+        need_workbook (add ("sort", () => expanding.begin (true, () => run_command ("data.sort", "{}"))));
+        need_workbook (add ("sort-ascending", () => expanding.begin (true, () => run_command ("data.sortAscending", null))));
+        need_workbook (add ("sort-descending",
+                            () => expanding.begin (true, () => run_command ("data.sortDescending", null))));
         add_command ("freeze", "view.freezePanes");
         add_command ("unfreeze", "view.unfreezePanes");
         var borders = new SimpleAction ("borders", VariantType.STRING);
@@ -719,9 +757,17 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         if (extension != "xlsm" && sheet_view.state.has_macros) {
             heading = _("Save without the macros?");
             body = _("Only a .xlsm file can hold this workbook’s macros.");
-            return true;
         }
-        return false;
+        if (sheet_view.state.rich_text) {
+            var runs = _("Some cells in this workbook format parts of their text differently. Cellmere cannot keep that yet: each cell is saved with one style, so some text may become hard to read or invisible. Save under another name to keep the original as it is.");
+            if (heading == "") {
+                heading = _("Save without the mixed formatting inside cells?");
+                body = runs;
+            } else {
+                body += "\n\n" + runs;
+            }
+        }
+        return heading != "";
     }
 
     private static string path_arg (string path) {
@@ -766,7 +812,8 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
     /** Whether Save would write to the workbook's own file without asking anything. */
     public bool can_save_in_place () {
         var state = sheet_view.state;
-        return !recovered && !state.read_only && state.path != null && extension_of (state.path) == "xlsm";
+        return !recovered && !state.read_only && !state.rich_text && state.path != null
+               && extension_of (state.path) == "xlsm";
     }
 
     /** Opens a copy left behind by a session that did not finish; Save asks where to keep it. */
@@ -902,6 +949,12 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
                 _("This is not an Excel workbook, although its name says so. If it holds text, rename it to .csv or .txt and open it again."));
             return;
         }
+        // Read as text a PDF fills a sheet with its bytes, and Save would write over it.
+        if (starts_with_pdf (file)) {
+            show_open_error (name, _("Cellmere can’t open PDF files. Open it in a document viewer."));
+            open_failed ();
+            return;
+        }
         string? options = null;
         if (password != null) {
             var b = new Json.Builder ();
@@ -942,6 +995,17 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             show_notices (path);
         }
         sheet_view.grab_focus ();
+    }
+
+    private static bool starts_with_pdf (File file) {
+        try {
+            var head = new uint8[5];
+            size_t read;
+            file.read ().read_all (head, out read);
+            return read == 5 && Memory.cmp (head, "%PDF-".data, 5) == 0;
+        } catch (Error e) {
+            return false;
+        }
     }
 
     // An .xlsx-family file is a ZIP package, or an OLE container when it has a password.

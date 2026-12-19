@@ -39,6 +39,8 @@ namespace Cellmere.Engine {
         public bool dirty = false;
         public bool read_only = false;
         public bool has_macros = false;
+        /** The file read had mixed formatting inside cells, which a save cannot keep. */
+        public bool rich_text = false;
         public bool macros_enabled = false;
         public bool macro_running = false;
         public bool can_undo = false;
@@ -79,6 +81,7 @@ namespace Cellmere.Engine {
             dirty = o.get_boolean_member ("dirty");
             read_only = o.get_boolean_member ("readOnly");
             has_macros = o.get_boolean_member ("macros");
+            rich_text = o.get_boolean_member ("richText");
             macros_enabled = o.get_boolean_member ("macrosEnabled");
             macro_running = o.get_boolean_member ("macroRunning");
             can_undo = !o.get_null_member ("undo");
