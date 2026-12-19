@@ -3,6 +3,55 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// "(Select All)" over a filter's value list: ticks them all, shows when only some are, and OK needs one.
+private class Cellmere.ValueChecks : Object {
+    private Gtk.CheckButton all;
+    private Gtk.Button ok;
+    private GenericArray<Gtk.CheckButton> boxes;
+    private bool syncing = false;
+
+    public ValueChecks (Gtk.CheckButton all, Gtk.Button ok, GenericArray<Gtk.CheckButton> boxes) {
+        this.all = all;
+        this.ok = ok;
+        this.boxes = boxes;
+        // The signal handlers keep this object for as long as the boxes live.
+        all.toggled.connect (on_all);
+        foreach (var box in boxes) {
+            box.toggled.connect (sync);
+        }
+        all.set_data<ValueChecks> ("cellmere-checks", this);
+        sync ();
+    }
+
+    private void on_all () {
+        if (syncing) {
+            return;
+        }
+        var on = all.active;
+        syncing = true;
+        foreach (var box in boxes) {
+            box.active = on;
+        }
+        syncing = false;
+        sync ();
+    }
+
+    private void sync () {
+        if (syncing) {
+            return;
+        }
+        var on = 0;
+        foreach (var box in boxes) {
+            on += box.active ? 1 : 0;
+        }
+        syncing = true;
+        all.inconsistent = on > 0 && on < boxes.length;
+        all.active = on == boxes.length;
+        ok.sensitive = on > 0;
+        syncing = false;
+    }
+}
+
 // The grid. Geometry (row and column sizes) lives here, so scrolling and selection never wait for
 // the engine; cell contents are fetched for the part on screen plus a margin.
 //
@@ -11,6 +60,7 @@
 public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private const int HEADER_WIDTH = 46;
     private const int HEADER_HEIGHT = 24;
+    private const int FILTER_BUTTON = 16;
     private const int MARGIN_ROWS = 30;
     private const int MARGIN_COLS = 10;
 
@@ -97,6 +147,8 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         public Gdk.ModifierType mods;
     }
     private Queue<Held> held = new Queue<Held> ();
+    /** The column a run of Tabs started from, or -1; Enter goes back to it. */
+    private int tab_column = -1;
     private int holding = 0;
     private bool dragging = false;
 
@@ -230,7 +282,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
 
         var motion = new Gtk.EventControllerMotion ();
         motion.motion.connect ((x, y) => {
-            var name = word_art_cursor (x, y) ?? (button_at (x, y) != null ? "pointer"
+            var name = word_art_cursor (x, y) ?? (button_at (x, y) != null || filter_button_at (x, y) != null ? "pointer"
                        : column_edge (x, y) >= 0 ? "col-resize" : row_edge (x, y) >= 0 ? "row-resize"
                        : on_fill_handle (x, y) ? "crosshair" : null);
             set_cursor_from_name (name);
@@ -259,6 +311,10 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         if (context_menu != null) {
             context_menu.unparent ();
             context_menu = null;
+        }
+        if (filter_popover != null) {
+            filter_popover.unparent ();
+            filter_popover = null;
         }
         base.dispose ();
     }
@@ -413,6 +469,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         hints.present ();
         if (context_menu != null) {
             context_menu.present ();
+        }
+        if (filter_popover != null) {
+            filter_popover.present ();
         }
         refresh_cells.begin ();
     }
@@ -880,6 +939,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     }
 
     private void select (string range, string active) {
+        tab_column = -1;
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("range").add_string_value (range);
         b.set_member_name ("active").add_string_value (active).end_object ();
@@ -1027,9 +1087,24 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     private async void commit_and_move (int dr, int dc) {
         holding++;
         if (yield commit_edit ()) {
-            yield run ("selection.move", "{\"dr\":%d,\"dc\":%d}".printf (dr, dc));
+            yield run ("selection.move", tab_move (dr, dc));
         }
         release ();
+    }
+
+    // The move Enter or Tab makes, keeping track of where a run of Tabs began.
+    private string tab_move (int dr, int dc) {
+        if (dc != 0 && dr == 0) {
+            if (tab_column < 0) {
+                tab_column = state.col;
+            }
+        } else if (tab_column >= 0) {
+            if (dr > 0) {
+                dc = tab_column - state.col;
+            }
+            tab_column = -1;
+        }
+        return "{\"dr\":%d,\"dc\":%d}".printf (dr, dc);
     }
 
     // A command that moves the selection: keys that follow wait until it has.
@@ -1207,6 +1282,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
     // --- input ----------------------------------------------------------------------------
 
     private void move (int dr, int dc, bool extend, bool jump = false, bool page = false) {
+        tab_column = -1;
         run_held ("selection.move", "{\"dr\":%d,\"dc\":%d,\"extend\":%s,\"jump\":%s,\"page\":%s}".printf (
             dr, dc, extend.to_string (), jump.to_string (), page.to_string ()));
     }
@@ -1247,6 +1323,13 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
         var shift = Gdk.ModifierType.SHIFT_MASK in mods;
         var control = Gdk.ModifierType.CONTROL_MASK in mods;
+        if (Gdk.ModifierType.ALT_MASK in mods && key == Gdk.Key.Down) {
+            unowned var header = view != null && view.sheet == state.sheet ? view.cell (state.row, state.col) : null;
+            if (header != null && header.has_filter) {
+                show_filter.begin (state.row, state.col);
+                return true;
+            }
+        }
         var page = int.max (row_at (get_height ()) - row_at (split_y ()) - 1, 1);
         // Ctrl+Tab leaves the grid, as F6 does.
         if (control && (key == Gdk.Key.Tab || key == Gdk.Key.ISO_Left_Tab)) {
@@ -1279,9 +1362,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             case Gdk.Key.Page_Up: move (-page, 0, shift, false, true); return true;
             case Gdk.Key.Page_Down: move (page, 0, shift, false, true); return true;
             case Gdk.Key.Return:
-            case Gdk.Key.KP_Enter: move (shift ? -1 : 1, 0, false); return true;
-            case Gdk.Key.Tab: move (0, 1, false); return true;
-            case Gdk.Key.ISO_Left_Tab: move (0, -1, false); return true;
+            case Gdk.Key.KP_Enter: run_held ("selection.move", tab_move (shift ? -1 : 1, 0)); return true;
+            case Gdk.Key.Tab: run_held ("selection.move", tab_move (0, 1)); return true;
+            case Gdk.Key.ISO_Left_Tab: run_held ("selection.move", tab_move (0, -1)); return true;
             case Gdk.Key.Home:
                 go_to (control ? 0 : state.row, 0, shift);
                 return true;
@@ -1473,6 +1556,11 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var button = button_at (x, y);
         if (button != null) {
             macro_pressed (button.id);
+            return;
+        }
+        unowned var filter = filter_button_at (x, y);
+        if (!editing && filter != null) {
+            show_filter.begin (filter.row, filter.col);
             return;
         }
         if (!editing && press_word_art (x, y, presses)) {
@@ -1717,14 +1805,21 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             return;
         }
         snapshot.push_clip (Graphene.Rect ().init ((float) x, (float) y, (float) w, (float) h));
+        // The rows and columns this pane holds: the frozen ones, or all the others.
+        var frozen_rows = y < split_y () - 0.5;
+        var frozen_cols = x < split_x () - 0.5;
+        pane = Engine.Range () {
+            r0 = frozen_rows ? 0 : state.freeze_rows, r1 = frozen_rows ? state.freeze_rows - 1 : rows.count - 1,
+            c0 = frozen_cols ? 0 : state.freeze_cols, c1 = frozen_cols ? state.freeze_cols - 1 : columns.count - 1
+        };
         int[] shown_rows = {};
         int[] shown_cols = {};
-        for (var r = first_row; r < rows.count && row_y (r) < y + h; r++) {
+        for (var r = first_row; r <= pane.r1 && row_y (r) < y + h; r++) {
             if (rows.size (r) > 0) {
                 shown_rows += r;
             }
         }
-        for (var c = first_col; c < columns.count && column_x (c) < x + w; c++) {
+        for (var c = first_col; c <= pane.c1 && column_x (c) < x + w; c++) {
             if (columns.size (c) > 0) {
                 shown_cols += c;
             }
@@ -1743,6 +1838,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         if (view != null && view.sheet == state.sheet) {
             // Merged areas hide the gridlines inside them and are drawn once, from their anchor.
             foreach (var m in view.merges) {
+                if (m.r0 > pane.r1 || m.r1 < pane.r0 || m.c0 > pane.c1 || m.c1 < pane.c0) {
+                    continue;
+                }
                 var r = cell_rect (m.r0, m.c0, m.r1, m.c1);
                 fill (snapshot, rgba (null, "#ffffff"), r.origin.x, r.origin.y, r.size.width - 1, r.size.height - 1);
                 unowned var anchor = view.cell (m.r0, m.c0);
@@ -1752,14 +1850,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             }
             foreach (var r in shown_rows) {
                 // Include a neighbour on each side: its text may spill into the pane.
-                for (var c = int.max (first_col - 20, 0); c < first_col; c++) {
+                for (var c = int.max (first_col - 20, pane.c0); c < first_col; c++) {
                     draw_at (snapshot, r, c);
                 }
                 foreach (var c in shown_cols) {
                     draw_at (snapshot, r, c);
                 }
                 var after = shown_cols.length > 0 ? shown_cols[shown_cols.length - 1] + 1 : first_col;
-                for (var c = after; c < after + 20 && c < columns.count; c++) {
+                for (var c = after; c < after + 20 && c <= pane.c1; c++) {
                     draw_at (snapshot, r, c);
                 }
             }
@@ -1775,6 +1873,14 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             draw_selection (snapshot);
         }
         snapshot.pop ();
+    }
+
+    /** The rows and columns of the pane being drawn. */
+    private Engine.Range pane = Engine.Range ();
+
+    // Anchored in the scrolling part, while a frozen pane is being drawn: it passes under it.
+    private bool scrolls_under (int row, int col) {
+        return (pane.r1 < state.freeze_rows && row > pane.r1) || (pane.c1 < state.freeze_cols && col > pane.c1);
     }
 
     private void draw_at (Gtk.Snapshot snapshot, int row, int col) {
@@ -1814,12 +1920,152 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         }
         // The cell being edited shows the editor instead.
         if (cell.text != "" && !(editing && edit_sheet == state.sheet && cell.row == edit_row && cell.col == edit_col)) {
-            draw_text (snapshot, cell, r, may_spill, icon_space);
+            var room = r;
+            if (cell.has_filter) {
+                // The button takes the right end of the cell.
+                room.size.width = float.max (room.size.width - (float) (FILTER_BUTTON * z), 1);
+            }
+            draw_text (snapshot, cell, room, may_spill && !cell.has_filter, icon_space);
         }
         draw_borders (snapshot, style, r);
+        if (cell.has_filter) {
+            draw_filter_button (snapshot, cell.filtered, r);
+        }
         if (cell.comment) {
             fill (snapshot, rgba (null, "#c0392b"), x + w - 6, y, 5, 5);
         }
+    }
+
+    // Where a header cell's filter button is, given the cell.
+    private Graphene.Rect filter_button_rect (Graphene.Rect r) {
+        var size = double.min (FILTER_BUTTON * zoom_factor, double.min (r.size.width, r.size.height) - 2);
+        return Graphene.Rect ().init ((float) (r.origin.x + r.size.width - size - 2),
+                                      (float) (r.origin.y + r.size.height - size - 2), (float) size, (float) size);
+    }
+
+    private void draw_filter_button (Gtk.Snapshot snapshot, bool filtered, Graphene.Rect cell) {
+        var b = filter_button_rect (cell);
+        fill (snapshot, rgba (null, "#f4f4f4"), b.origin.x, b.origin.y, b.size.width, b.size.height);
+        outline (snapshot, rgba (null, "#a0a0a0"), b, 1);
+        // An arrow, or a funnel while the column is filtering.
+        var s = b.size.width / 16.0f;
+        var path = new Gsk.PathBuilder ();
+        var x = b.origin.x;
+        var y = b.origin.y;
+        if (filtered) {
+            path.move_to (x + 3 * s, y + 4 * s);
+            path.line_to (x + 13 * s, y + 4 * s);
+            path.line_to (x + 9 * s, y + 8 * s);
+            path.line_to (x + 9 * s, y + 13 * s);
+            path.line_to (x + 7 * s, y + 11 * s);
+            path.line_to (x + 7 * s, y + 8 * s);
+        } else {
+            path.move_to (x + 4 * s, y + 6 * s);
+            path.line_to (x + 12 * s, y + 6 * s);
+            path.line_to (x + 8 * s, y + 11 * s);
+        }
+        path.close ();
+        snapshot.append_fill (path.to_path (), Gsk.FillRule.WINDING, rgba (null, filtered ? "#1a5fb4" : "#404040"));
+    }
+
+    private Gtk.Popover? filter_popover = null;
+    /** The open filter drop-down, for tests. */
+    public Gtk.Popover? open_filter {
+        get { return filter_popover; }
+    }
+
+    // The header cell whose filter button is under the pointer.
+    private unowned Engine.Cell? filter_button_at (double x, double y) {
+        if (view == null || view.sheet != state.sheet || x < header_width () || y < header_height ()) {
+            return null;
+        }
+        unowned var cell = view.cell (row_at (y), column_at (x));
+        if (cell == null || !cell.has_filter) {
+            return null;
+        }
+        var b = filter_button_rect (cell_rect (cell.row, cell.col, cell.row, cell.col));
+        var p = Graphene.Point ().init ((float) x, (float) y);
+        return b.contains_point (p) ? cell : null;
+    }
+
+    /** Sort and the value checklist for the column headed by this cell. */
+    public async void show_filter (int row, int col) {
+        var at = "{\"row\":%d,\"col\":%d}".printf (row, col);
+        var result = yield run ("cm.filterChoices", at);
+        if (!result.ok || result.value == null) {
+            return;
+        }
+        if (filter_popover != null) {
+            filter_popover.unparent ();
+        }
+        var popover = new Gtk.Popover () { has_arrow = false, halign = Gtk.Align.START };
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 3) {
+            margin_start = 9, margin_end = 9, margin_top = 9, margin_bottom = 9, width_request = 200
+        };
+        string[] orders = { _("Sort A to Z"), _("Sort Z to A") };
+        for (int i = 0; i < orders.length; i++) {
+            var descending = i == 1;
+            var button = new Gtk.Button () { css_classes = { "flat" } };
+            button.child = new Gtk.Label (orders[i]) { xalign = 0, hexpand = true };
+            button.clicked.connect (() => {
+                popover.popdown ();
+                run.begin ("cm.filterSort", "{\"row\":%d,\"col\":%d,\"descending\":%s}".printf (
+                    row, col, descending.to_string ()));
+            });
+            box.append (button);
+        }
+        box.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+
+        var all = new Gtk.CheckButton.with_label (_("(Select All)"));
+        var list = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+        Gtk.CheckButton[] checks = {};
+        result.value.get_object ().get_array_member ("values").foreach_element ((a, i, element) => {
+            var value = element.get_object ();
+            var check = new Gtk.CheckButton.with_label (value.get_string_member ("label")) {
+                active = value.get_boolean_member ("checked")
+            };
+            checks += check;
+            list.append (check);
+        });
+        var ok = new Gtk.Button.with_label (_("OK")) { css_classes = { "suggested-action" } };
+        var boxes = new GenericArray<Gtk.CheckButton> ();
+        foreach (var check in checks) {
+            boxes.add (check);
+        }
+        new ValueChecks (all, ok, boxes);
+        box.append (all);
+        var scroller = new Gtk.ScrolledWindow () {
+            child = list, hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true,
+            max_content_height = 260
+        };
+        box.append (scroller);
+
+        var buttons = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) { halign = Gtk.Align.END, margin_top = 6 };
+        var cancel = new Gtk.Button.with_label (_("Cancel"));
+        cancel.clicked.connect (() => popover.popdown ());
+        ok.clicked.connect (() => {
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("row").add_int_value (row);
+            b.set_member_name ("col").add_int_value (col);
+            b.set_member_name ("checked").begin_array ();
+            foreach (var check in boxes) {
+                b.add_boolean_value (check.active);
+            }
+            b.end_array ().end_object ();
+            popover.popdown ();
+            run.begin ("cm.filterApply", Json.to_string (b.get_root (), false));
+        });
+        buttons.append (cancel);
+        buttons.append (ok);
+        box.append (buttons);
+        popover.child = box;
+        popover.default_widget = ok;
+        popover.closed.connect (() => grab_focus ());
+        popover.set_parent (this);
+        var cell = filter_button_rect (cell_rect (row, col, row, col));
+        popover.pointing_to = { (int) cell.origin.x, (int) cell.origin.y, (int) cell.size.width, (int) cell.size.height };
+        filter_popover = popover;
+        popover.popup ();
     }
 
     private void draw_text (Gtk.Snapshot snapshot, Engine.Cell cell, Graphene.Rect r, bool may_spill, double icon_space) {
@@ -1967,7 +2213,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             var y = row_y (chart.row) + chart.dy * z;
             var w = chart.width * z;
             var h = chart.height * z;
-            if (x > get_width () || y > get_height () || x + w < 0 || y + h < 0) {
+            if (x > get_width () || y > get_height () || x + w < 0 || y + h < 0 || scrolls_under (chart.row, chart.col)) {
                 continue;
             }
             // The old picture stays up while a changed chart is redrawn.
@@ -2435,14 +2681,18 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var active = active_merge != null
             ? cell_rect (active_merge.r0, active_merge.c0, active_merge.r1, active_merge.c1)
             : cell_rect (state.row, state.col, state.row, state.col);
+        var active_here = !scrolls_under (state.row, state.col);
         foreach (var range in state.ranges) {
-            // Whole rows and columns reach far past the screen; limit the rectangle to it.
-            var r1 = int.min (range.r1, row_at (get_height ()) + 1);
-            var c1 = int.min (range.c1, column_at (get_width ()) + 1);
-            if (r1 < range.r0 || c1 < range.c0) {
+            // Whole rows and columns reach far past the screen; limit the rectangle to it, and to
+            // this pane's rows and columns.
+            var r0 = int.max (range.r0, pane.r0);
+            var c0 = int.max (range.c0, pane.c0);
+            var r1 = int.min (int.min (range.r1, pane.r1), row_at (get_height ()) + 1);
+            var c1 = int.min (int.min (range.c1, pane.c1), column_at (get_width ()) + 1);
+            if (r1 < r0 || c1 < c0) {
                 continue;
             }
-            var r = cell_rect (range.r0, range.c0, r1, c1);
+            var r = cell_rect (r0, c0, r1, c1);
             if (range.r0 != range.r1 || range.c0 != range.c1) {
                 // Washed around the active cell, which stays clear.
                 var below = active.origin.y + active.size.height;
@@ -2456,10 +2706,12 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                 outline (snapshot, color, r, 1);
             }
         }
-        outline (snapshot, color, active, 2);
+        if (active_here) {
+            outline (snapshot, color, active, 2);
+        }
         double hx, hy;
         var handle = fill_handle (out hx, out hy);
-        if (handle && !editing) {
+        if (handle && !editing && !scrolls_under (state.ranges[0].r1, state.ranges[0].c1)) {
             fill (snapshot, rgba (null, "#ffffff"), hx - 4, hy - 4, 8, 8);
             fill (snapshot, color, hx - 3, hy - 3, 6, 6);
         }
@@ -2468,6 +2720,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
             var r1 = int.min (copied.r1, row_at (get_height ()) + 1);
             var c1 = int.min (copied.c1, column_at (get_width ()) + 1);
             var r = cell_rect (copied.r0, copied.c0, int.max (r1, copied.r0), int.max (c1, copied.c0));
+            if (scrolls_under (copied.r0, copied.c0)) {
+                return;
+            }
             builder.add_rect (Graphene.Rect ().init (r.origin.x, r.origin.y, r.size.width - 1, r.size.height - 1));
             var stroke = new Gsk.Stroke (2);
             stroke.set_dash ({ 5, 3 });
@@ -2508,6 +2763,9 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         for (int pass = 0; pass < 2; pass++) {
             var c = pass == 0 ? first_col : 0;
             var end = pass == 0 ? columns.count : state.freeze_cols;
+            // A scrolled heading passes under the frozen ones.
+            var from = pass == 0 ? double.min (split_x (), width) : hw;
+            snapshot.push_clip (Graphene.Rect ().init ((float) from, 0, (float) (width - from), (float) hh));
             for (; c < end && column_x (c) < width; c++) {
                 var w = columns.size (c) * zoom_factor;
                 var x = column_x (c);
@@ -2524,12 +2782,15 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     fill (snapshot, accent (), x + w, 0, 1, hh);
                 }
             }
+            snapshot.pop ();
         }
         snapshot.pop ();
         snapshot.push_clip (Graphene.Rect ().init (0, (float) hh, (float) hw, (float) (height - hh)));
         for (int pass = 0; pass < 2; pass++) {
             var r = pass == 0 ? first_row : 0;
             var end = pass == 0 ? rows.count : state.freeze_rows;
+            var from = pass == 0 ? double.min (split_y (), height) : hh;
+            snapshot.push_clip (Graphene.Rect ().init (0, (float) from, (float) hw, (float) (height - from)));
             for (; r < end && row_y (r) < height; r++) {
                 var h = rows.size (r) * zoom_factor;
                 var y = row_y (r);
@@ -2545,6 +2806,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
                     fill (snapshot, accent (), 0, y + h, hw, 1);
                 }
             }
+            snapshot.pop ();
         }
         snapshot.pop ();
         fill (snapshot, line, 0, hh - 1, width, 1);

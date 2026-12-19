@@ -188,6 +188,9 @@ namespace Cellmere.Engine {
         public int icons = 0;
         public bool comment;
         public bool link;
+        /** A header cell with a filter button, and whether its column is filtering. */
+        public bool has_filter;
+        public bool filtered;
     }
 
     /** An object placed on the sheet: anchored to a cell, with an offset and a size in points. */
@@ -283,6 +286,8 @@ namespace Cellmere.Engine {
                 }
                 cell.comment = c.has_member ("comment");
                 cell.link = c.has_member ("link");
+                cell.has_filter = c.has_member ("filter");
+                cell.filtered = c.get_boolean_member_with_default ("filter", false);
                 cells.insert (key (cell.row, cell.col), cell);
             });
             Range[] merged = {};

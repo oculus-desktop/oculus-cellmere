@@ -269,6 +269,9 @@ private async void drive (Cellmere.Application app) {
     yield fast_typing (app);
     yield part_of_a_table (app);
     yield refused_and_warned (app);
+    yield tab_run (app);
+    yield filter_drop_down (app);
+    yield frozen_column (app);
     yield popovers (app);
     yield usability (app);
     yield objects_by_keyboard (app);
@@ -425,6 +428,85 @@ private async void refused_and_warned (Cellmere.Application app) {
     FileUtils.remove (path);
     FileUtils.remove (rich);
     DirUtils.remove (folder);
+}
+
+// Enter at the end of a row typed with Tab goes back to where the row started.
+private async void tab_run (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    yield sheet.run ("selection.set", "{\"range\":\"B2\"}");
+    sheet.begin_edit ("a");
+    yield press (sheet, Gdk.Key.Tab);
+    sheet.begin_edit ("b");
+    yield press (sheet, Gdk.Key.Tab);
+    sheet.begin_edit ("c");
+    yield press (sheet, Gdk.Key.Return);
+    assert (sheet.state.row == 2 && sheet.state.col == 1);
+    window.force_close ();
+}
+
+private void all_of (Gtk.Widget widget, GenericArray<Gtk.Widget> found, Type type) {
+    collect (widget, found, type);
+}
+
+// AutoFilter header cells carry a button whose list filters the column.
+private async void filter_drop_down (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    string[] names = { "Name", "Cow", "Ant", "Bee" };
+    for (int i = 0; i < names.length; i++) {
+        yield enter (sheet, "A%d".printf (i + 1), names[i]);
+    }
+    yield sheet.run ("selection.set", "{\"range\":\"A1\"}");
+    window.activate_action ("filter", null);
+    yield settle (500);
+    screenshot (window, "filter-buttons");
+    yield press (sheet, Gdk.Key.Down, Gdk.ModifierType.ALT_MASK);
+    var checks = new GenericArray<Gtk.Widget> ();
+    all_of (sheet.open_filter, checks, typeof (Gtk.CheckButton));
+    assert (checks.length == 4);   // (Select All), Ant, Bee, Cow
+    screenshot (window, "filter-list");
+    ((Gtk.CheckButton) checks[1]).active = false;
+    var buttons = new GenericArray<Gtk.Widget> ();
+    all_of (sheet.open_filter, buttons, typeof (Gtk.Button));
+    ((Gtk.Button) buttons[buttons.length - 1]).clicked ();
+    yield settle (600);
+    assert (sheet.row_height (2) == 0 && sheet.row_height (1) > 0);
+    window.force_close ();
+}
+
+// The scrolling cells pass under a frozen column, not over it.
+private async void frozen_column (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.start_new ();
+    yield settle (900);
+    var sheet = window.sheet_view;
+    yield sheet.run ("home.fillColor", "{\"range\":\"J1:J30\",\"color\":\"#FF0000\"}");
+    yield sheet.run ("selection.set", "{\"range\":\"B1\"}");
+    window.activate_action ("freeze", null);
+    yield settle (500);
+    // Column J ends up half under column A.
+    sheet.hadjustment.value = 8 * 64 + 32;
+    yield settle (600);
+    var paintable = new Gtk.WidgetPaintable (sheet);
+    var snapshot = new Gtk.Snapshot ();
+    paintable.snapshot (snapshot, sheet.get_width (), sheet.get_height ());
+    var area = Graphene.Rect ().init (0, 0, sheet.get_width (), sheet.get_height ());
+    var texture = sheet.get_native ().get_renderer ().render_texture (snapshot.free_to_node (), area);
+    var pixels = new uint8[texture.width * texture.height * 4];
+    texture.download (pixels, texture.width * 4);
+    // Inside column A, right of its middle, in row 5. The bytes are B, G, R, A.
+    var at = (24 + 4 * 20 + 10) * texture.width * 4 + (46 + 50) * 4;
+    screenshot (window, "frozen");
+    assert (pixels[at] == 255 && pixels[at + 1] == 255 && pixels[at + 2] == 255);
+    window.force_close ();
 }
 
 // Every popover and context menu, opened and measured.

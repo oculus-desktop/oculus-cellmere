@@ -249,7 +249,8 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
         // Stored links and `HYPERLINK` formulas alike.
         let link = gridcraft_engine::links::cell_link(&wb, si, at).is_some();
         let formula_shown = sh.show_formulas && sh.cell(at).is_some_and(|x| x.formula.is_some());
-        if value == CellValue::Empty && !formula_shown && cfl.is_none() && !comment && !link && style == plain {
+        let button = crate::filter::header(sh, at);
+        if value == CellValue::Empty && !formula_shown && cfl.is_none() && !comment && !link && button.is_none() && style == plain {
             continue;
         }
         let merged = sh.merge_at(at);
@@ -293,6 +294,9 @@ pub fn viewport(bench: &mut Workbench, request: &Value) -> Result<Value, String>
             }
             if link {
                 o.insert("link".into(), true.into());
+            }
+            if let Some(button) = button {
+                o.insert("filter".into(), button.filtered.into());
             }
         }
         cells.push(cell);

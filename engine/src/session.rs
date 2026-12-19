@@ -9,7 +9,7 @@ use gridcraft_engine::{DocState, Session, display, links};
 use serde_json::{Value, json};
 
 use crate::macros::Macros;
-use crate::{region, rich, save};
+use crate::{filter, region, rich, save};
 use crate::view::ViewCache;
 
 pub struct Workbench {
@@ -122,6 +122,9 @@ impl Workbench {
             "cm.macros.stop" => self.macros.stop(&mut self.session),
             "cm.commit" => self.commit(&params),
             "cm.stats" => self.stats(),
+            "cm.filterChoices" => filter::choices(&self.session, &params),
+            "cm.filterApply" => filter::apply(&mut self.session, &params),
+            "cm.filterSort" => filter::sort(&mut self.session, &params),
             "cm.expansion" => Ok(region::expansion(self.doc()?)),
             "cm.snapshot" => self.snapshot(&params),
             "cm.detach" => self.detach(&params),

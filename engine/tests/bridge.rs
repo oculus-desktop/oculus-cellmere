@@ -301,3 +301,22 @@ fn part_of_a_column_offers_the_whole_rows() {
     b.run("selection.set", json!({"range": "A2:B3"})).unwrap();
     assert_eq!(b.run("cm.expansion", Value::Null).unwrap(), Value::Null);
 }
+
+#[test]
+fn autofilter_header_cells_offer_their_values() {
+    let mut b = bench();
+    for (cell, input) in [("A1", "Name"), ("B1", "Qty"), ("A2", "Cow"), ("B2", "3"), ("A3", "Ant"), ("B3", "1"), ("A4", "Cow"), ("B4", "2")] {
+        set(&mut b, cell, input);
+    }
+    b.run("data.filter", json!({})).unwrap();
+    assert_eq!(shown(&mut b, 0, 0).unwrap()["filter"], false);
+    let listed = b.run("cm.filterChoices", json!({"row": 0, "col": 0})).unwrap();
+    assert_eq!(listed["values"][0]["label"], "Ant");
+    assert_eq!(listed["values"][1]["label"], "Cow");
+    b.run("cm.filterApply", json!({"row": 0, "col": 0, "checked": [true, false]})).unwrap();
+    assert_eq!(shown(&mut b, 0, 0).unwrap()["filter"], true);
+    assert!(shown(&mut b, 1, 0).is_none(), "the Cow rows are filtered out");
+    b.run("cm.filterApply", json!({"row": 0, "col": 0, "checked": [true, true]})).unwrap();
+    b.run("cm.filterSort", json!({"row": 0, "col": 1, "descending": false})).unwrap();
+    assert_eq!(shown(&mut b, 1, 0).unwrap()["t"], "Ant");
+}
