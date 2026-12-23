@@ -914,6 +914,9 @@ private async void ask (Cellmere.Application app) {
     while (back == null) yield settle (50);
     assert (!back.contains ("goes in cell"));
 
+    // Closed, the pane takes no room from the sheet
+    screenshot (window, "ask-closed");
+
     window.activate_action ("ask", null);
     yield settle (600);
     screenshot (window, "ask-pane");
