@@ -212,7 +212,11 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
     private Gtk.Popover build_menu () {
         var menu = new Menu ();
         var view = new Menu ();
-        view.append (_("Ask"), "win.ask");
+        {
+            var ask_item = new MenuItem (_("Ask"), "win.ask");
+            ask_item.set_attribute ("hidden-when", "s", "action-disabled");
+            view.append_item (ask_item);
+        }
         view.append (_("Select Chart or WordArt"), "win.select-object");
         view.append (_("Freeze Panes at Selection"), "win.freeze");
         view.append (_("Unfreeze Panes"), "win.unfreeze");
@@ -543,6 +547,14 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             ask_revealer.reveal_child = value.get_boolean ();
             ask_separator.visible = value.get_boolean ();
             ask.set_state (value);
+        });
+        // With AI off the action is disabled (so its shortcut does nothing) and the menu item is hidden, not greyed.
+        var ai_gate = Marble.AiGate.get_default ();
+        ai_gate.bind_property ("available", ask, "enabled", BindingFlags.SYNC_CREATE);
+        ai_gate.notify["available"].connect (() => {
+            if (!ai_gate.available) {
+                ask.change_state (new Variant.boolean (false));
+            }
         });
         add_action (ask);
         need_workbook (add ("find", () => find_bar.show_bar (false)));
