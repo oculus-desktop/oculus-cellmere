@@ -897,6 +897,23 @@ private async void ask (Cellmere.Application app) {
     assert (told.contains ("Active cell: A4"));
     assert (told.contains ("(empty)"));
 
+    // With several cells selected and the active one among them, the formula goes just below the selection
+    yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
+    string sel = null;
+    window.read_ask_context.begin ((text) => sel = text);
+    while (sel == null) yield settle (50);
+    assert (sel.contains ("Selected range: A1:A3"));
+    assert (sel.contains ("The formula goes in cell A4, just below the selection."));
+    yield window.put_formula ("=SUM(A1:A3)");
+    assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+    assert ((yield shown (sheet, "A1")) == "10");
+    yield sheet.run ("edit.undo");
+    yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
+    string back = null;
+    window.read_ask_context.begin ((text) => back = text);
+    while (back == null) yield settle (50);
+    assert (!back.contains ("goes in cell"));
+
     window.activate_action ("ask", null);
     yield settle (600);
     screenshot (window, "ask-pane");
@@ -910,7 +927,19 @@ private async void ask (Cellmere.Application app) {
         quick.clicked ();
         yield settle (int.parse (real_wait) * 1000);
         screenshot (window, "ask-answer");
+        // Take the answer: it must land in A4, below the selection, as a formula
+        var take = find_button (window, "Put in Cell");
+        assert (take != null);
+        take.clicked ();
+        yield settle (800);
+        var landed = yield shown (sheet, "A4");
+        print ("REAL ANSWER IN A4: %s\n", landed);
+        yield sheet.run ("edit.undo");
         yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
+        // the answer was for the earlier selection; ask about the cell the checks below use
+        string again = null;
+        window.read_ask_context.begin ((text) => again = text);
+        while (again == null) yield settle (50);
     }
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
