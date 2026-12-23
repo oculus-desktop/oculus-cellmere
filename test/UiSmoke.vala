@@ -202,6 +202,16 @@ private Bytes bytes_of (File file) {
 }
 
 private async void drive (Cellmere.Application app) {
+    // CELLMERE_ASK_ONLY=1 runs just the Ask case, for looking at the pane under a theme the full run cannot take
+    if (Environment.get_variable ("CELLMERE_ASK_ONLY") != null) {
+        if (Environment.get_variable ("CELLMERE_DARK") != null) {
+            Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
+            Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+        }
+        yield ask (app);
+        app.release ();
+        return;
+    }
     app.hold ();
     dress ();
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
@@ -290,6 +300,7 @@ private async void drive (Cellmere.Application app) {
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
     yield charts (app);
     yield macros (app);
+    yield ask (app);
     yield macro_save (app);
     FileUtils.unlink (path);
     FileUtils.unlink (Path.build_filename (folder, "budget-copy.xlsx"));
@@ -848,6 +859,57 @@ private async void charts (Cellmere.Application app) {
     // Zooming moves the nodes; it does not rebuild them.
     assert (sheet.cached_nodes == built);
     screenshot (window, "charts-zoomed");
+    window.force_close ();
+}
+
+// Ask: what the model is told, and putting its formula in the cell it was asked about.
+private async void ask (Cellmere.Application app) {
+    var window = new Cellmere.MainWindow (app);
+    window.present ();
+    window.activate_action ("new", null);
+    yield settle (800);
+    var sheet = window.sheet_view;
+    yield enter (sheet, "A1", "10");
+    yield enter (sheet, "A2", "20");
+    yield enter (sheet, "A3", "30");
+    yield sheet.run ("selection.set", "{\"range\":\"A1:A4\"}");
+    yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
+
+    string told = null;
+    window.read_ask_context.begin ((text) => told = text);
+    while (told == null) {
+        yield settle (50);
+    }
+    assert (told.contains ("Active cell: A4"));
+    assert (told.contains ("(empty)"));
+
+    window.activate_action ("ask", null);
+    yield settle (600);
+    screenshot (window, "ask-pane");
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+    yield settle (400);
+    screenshot (window, "ask-pane-dark");
+    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
+    yield settle (300);
+
+    // A formula goes into the cell that was asked about, as one undoable entry
+    yield window.put_formula ("=SUM(A1:A3)");
+    assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+
+    // A prose answer, or one made for a cell that is no longer active, is refused
+    yield sheet.run ("selection.set", "{\"range\":\"A5\"}");
+    yield window.put_formula ("=1+1");
+    assert ((yield shown (sheet, "A5")) == "");
+    yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
+    yield window.put_formula ("This adds up the numbers.\nIt is a sum.");
+    assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+
+    // Undo takes the formula out
+    yield sheet.run ("edit.undo");
+    yield settle (300);
+    assert ((yield shown (sheet, "A4")) == "");
     window.force_close ();
 }
 

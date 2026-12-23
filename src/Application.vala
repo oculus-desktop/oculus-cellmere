@@ -61,6 +61,7 @@ public class Cellmere.Application : OculusCraft.Application {
         set_accels_for_action ("win.insert-link", { "<Control>k" });
         set_accels_for_action ("win.filter", { "<Control><Shift>l" });
         set_accels_for_action ("win.select-object", { "<Control><Alt>5" });
+        set_accels_for_action ("win.ask", { "<Control><Alt>a" });
         set_accels_for_action ("win.group", { "<Alt><Shift>Right" });
         set_accels_for_action ("win.ungroup", { "<Alt><Shift>Left" });
     }

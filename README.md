@@ -54,3 +54,16 @@ tools/a11y-check.sh                        # every control has a name, over AT-S
 - `data/`: desktop file, AppStream metainfo, GSettings schema, icons
 
 See THIRD-PARTY.md for upstream notices.
+
+## Ask (AI help with formulas)
+
+Ctrl+Alt+A, or Ask in the View menu, opens the Ask pane on the right (`Marble.AskPanel`). Describe a calculation in words,
+or press Explain this formula, Fix this formula, Sum the selection or Average the selection. A formula answer appears in
+the pane and goes into the active cell only when you press **Put in Cell** (an ordinary, undoable entry). Explanations
+are for reading and have no such button.
+
+What the model is told, when you press Ask and not before: the active cell and its contents, the selected range, and up
+to 40 rows of the selected values. The model runs on this computer through `oculus-models`. Putting in is refused if the
+active cell changed since you asked, if the answer is not a single-line entry, or if the engine rejects the formula.
+
+Not done: cleaning or categorizing a column, charts from a description, asking about the whole workbook, and a diff view.
