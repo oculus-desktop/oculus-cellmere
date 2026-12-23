@@ -1357,6 +1357,12 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             toast (_("That answer is not something to put in a cell."));
             return;
         }
+        // A small model sometimes starts with another character (a dash for the equals sign): that would be typed into
+        // the cell as text, so it is not entered.
+        if (!entry.has_prefix ("=")) {
+            toast (_("That answer is not a formula, so nothing was entered."));
+            return;
+        }
         var b = new Json.Builder ();
         b.begin_object ().set_member_name ("input").add_string_value (entry);
         b.set_member_name ("sheet").add_int_value (asked_sheet);

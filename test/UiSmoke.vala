@@ -862,6 +862,20 @@ private async void charts (Cellmere.Application app) {
     window.force_close ();
 }
 
+private Gtk.Button? find_button (Gtk.Widget root, string label) {
+    var button = root as Gtk.Button;
+    if (button != null && button.label == label) {
+        return button;
+    }
+    for (var child = root.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        var found = find_button (child, label);
+        if (found != null) {
+            return found;
+        }
+    }
+    return null;
+}
+
 // Ask: what the model is told, and putting its formula in the cell it was asked about.
 private async void ask (Cellmere.Application app) {
     var window = new Cellmere.MainWindow (app);
@@ -886,6 +900,18 @@ private async void ask (Cellmere.Application app) {
     window.activate_action ("ask", null);
     yield settle (600);
     screenshot (window, "ask-pane");
+
+    // With a real model behind the socket (CELLMERE_REAL_ASK=<seconds to wait>): press a quick question and show the answer
+    var real_wait = Environment.get_variable ("CELLMERE_REAL_ASK");
+    if (real_wait != null) {
+        yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
+        var quick = find_button (window, "Sum the selection");
+        assert (quick != null);
+        quick.clicked ();
+        yield settle (int.parse (real_wait) * 1000);
+        screenshot (window, "ask-answer");
+        yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
+    }
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
     yield settle (400);
