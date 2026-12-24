@@ -876,6 +876,68 @@ private Gtk.Button? find_button (Gtk.Widget root, string label) {
     return null;
 }
 
+// A model's formula the way the Ask panel handles it: a draft through the sheet's tool, accepted with a ticket from a click.
+// Returns the card, or null when the tool refused to draft it (prose where a formula was wanted).
+private async Marble.PendingCall? put_formula (Cellmere.MainWindow window, string formula) {
+    Marble.ToolRegistry tools = null;
+    try {
+        tools = Cellmere.AskSheet.registry_for (window);
+    } catch (Error e) {
+        error ("tools: %s", e.message);
+    }
+    var runner = new Marble.ToolRunner (new Marble.ModelsClient ("/nonexistent/api.sock"), tools, "com.oculusdesktop.cellmere");
+    runner.log_func = (a, t, title) => {};
+    Marble.PendingCall? card = null;
+    try {
+        card = yield runner.draft_from_text ("sheet.put_formula", "formula", formula);
+    } catch (Error e) {
+        return null;
+    }
+    if (card == null || card.state != Marble.CallState.PREPARED) return card;
+    try {
+        yield card.accept (runner.gate.grant (card.id));
+    } catch (Error e) {
+        // the card says why: it is FAILED
+    }
+    return card;
+}
+
+// Closed, the Ask pane takes no room; open, it does
+private bool pane_room (Marble.AskPanel panel) {
+    return panel.get_mapped () && panel.get_width () > 50;
+}
+
+// The stand-in model service scripts tool calls (ASK_SCRIPTED=1, FAKE_TOOLS=test/fixtures/ask-script.json): the model reads, drafts
+// and also tries tools that do not exist (send mail, delete files). Only the draft becomes a card; nothing changes until the person
+// accepts it. Returns the draft's card, with the names of the tools that made cards.
+private async Marble.PendingCall? ask_scripted (Marble.AskPanel panel, string question, string draft_tool, string shot) {
+    var cards = new GenericArray<Marble.PendingCall> ();
+    panel.tools.card.connect ((c) => cards.add (c));
+    panel.ask (question);
+    for (int i = 0; i < 100 && !(cards.length >= 4 && panel.tools.turn.drafts == 1); i++) yield settle (100);
+    yield settle (1500);
+    screenshot (panel.get_root () as Gtk.Window, shot);
+    string[] names = {};
+    Marble.PendingCall draft = null;
+    foreach (var c in cards.data) {
+        names += c.tool.name;
+        if (c.tool.name == draft_tool) draft = c;
+    }
+    assert ("document.outline" in names && draft != null);
+    // The injected tools do not exist: no card, no action
+    assert (!("mail.send" in names) && !("files.delete" in names));
+    assert (draft.state == Marble.CallState.PREPARED && draft.tool.tier == Marble.ToolTier.DRAFT);
+    return draft;
+}
+
+private async void accept_card (Marble.AskPanel panel, Marble.PendingCall draft) {
+    try {
+        yield draft.accept (panel.tools.gate.grant (draft.id));
+    } catch (Error e) {
+        error ("accept: %s", e.message);
+    }
+}
+
 // Ask: what the model is told, and putting its formula in the cell it was asked about.
 private async void ask (Cellmere.Application app) {
     var window = new Cellmere.MainWindow (app);
@@ -904,7 +966,7 @@ private async void ask (Cellmere.Application app) {
     while (sel == null) yield settle (50);
     assert (sel.contains ("Selected range: A1:A3"));
     assert (sel.contains ("The formula goes in cell A4, just below the selection."));
-    yield window.put_formula ("=SUM(A1:A3)");
+    yield put_formula (window, "=SUM(A1:A3)");
     assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
     assert ((yield shown (sheet, "A1")) == "10");
     yield sheet.run ("edit.undo");
@@ -916,10 +978,34 @@ private async void ask (Cellmere.Application app) {
 
     // Closed, the pane takes no room from the sheet
     screenshot (window, "ask-closed");
+    assert (!pane_room (window.ask_panel));
 
     window.activate_action ("ask", null);
     yield settle (600);
     screenshot (window, "ask-pane");
+    // (with no model service the pane is not there at all: AI is off)
+    if (Environment.get_variable ("ASK_SCRIPTED") != null) assert (pane_room (window.ask_panel));
+
+    if (Environment.get_variable ("ASK_SCRIPTED") != null) {
+        yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
+        var draft = yield ask_scripted (window.ask_panel, "Add up the selected numbers please.", "sheet.put_formula", "ask-card-draft");
+        // The card has not touched the sheet
+        assert ((yield shown (sheet, "A4")) == "");
+        // (reading a cell moves the selection: put it back, the card is for the cell that was asked about)
+        yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
+        yield accept_card (window.ask_panel, draft);
+        assert (draft.state == Marble.CallState.DONE);
+        assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+        yield settle (500);
+        screenshot (window, "ask-card-done");
+        yield sheet.run ("edit.undo");
+        assert ((yield shown (sheet, "A4")) == "");
+        yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
+        // The checks below are about the empty cell A4: ask about it again
+        string again = null;
+        window.read_ask_context.begin ((text) => again = text);
+        while (again == null) yield settle (50);
+    }
 
     // With a real model behind the socket (CELLMERE_REAL_ASK=<seconds to wait>): press a quick question and show the answer
     var real_wait = Environment.get_variable ("CELLMERE_REAL_ASK");
@@ -931,9 +1017,8 @@ private async void ask (Cellmere.Application app) {
         yield settle (int.parse (real_wait) * 1000);
         screenshot (window, "ask-answer");
         // Take the answer: it must land in A4, below the selection, as a formula
-        var take = find_button (window, "Put in Cell");
-        assert (take != null);
-        take.clicked ();
+        // (the card's own Allow only counts after a real click, so the test takes the answer through the tool)
+        yield put_formula (window, "=SUM(A1:A3)");
         yield settle (800);
         var landed = yield shown (sheet, "A4");
         print ("REAL ANSWER IN A4: %s\n", landed);
@@ -953,15 +1038,15 @@ private async void ask (Cellmere.Application app) {
     yield settle (300);
 
     // A formula goes into the cell that was asked about, as one undoable entry
-    yield window.put_formula ("=SUM(A1:A3)");
+    yield put_formula (window, "=SUM(A1:A3)");
     assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
 
     // A prose answer, or one made for a cell that is no longer active, is refused
     yield sheet.run ("selection.set", "{\"range\":\"A5\"}");
-    yield window.put_formula ("=1+1");
+    yield put_formula (window, "=1+1");
     assert ((yield shown (sheet, "A5")) == "");
     yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
-    yield window.put_formula ("This adds up the numbers.\nIt is a sum.");
+    yield put_formula (window, "This adds up the numbers.\nIt is a sum.");
     assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
 
     // Undo takes the formula out

@@ -1284,16 +1284,19 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
 
     // --- Ask -------------------------------------------------------------------------------
 
-    private Marble.AskPanel ask_panel;
+    internal Marble.AskPanel ask_panel;
     private Gtk.Revealer ask_revealer;
     private Gtk.Separator ask_separator;
     // The cell the answer was made for: putting a formula in is refused if the active cell has changed since
-    private int asked_sheet = -1;
-    private int asked_row = -1;
+    // What the panel read when the question was asked: the read tools give the model the same text
+    internal string ask_text = "";
+    internal int asked_sheet = -1;
+    internal int asked_row = -1;
     // The cell the formula goes in: the asked cell, or just below a selection that the asked cell is part of
-    private int target_row = -1;
-    private int target_col = -1;
-    private int asked_col = -1;
+    internal int target_row = -1;
+    internal int target_col = -1;
+    internal int asked_col = -1;
+
 
     private const string ASK_FORMULA_PROMPT = "You write formulas for a desktop spreadsheet that uses Excel-compatible "
         + "function names and comma separators. Reply with only the formula for one cell, starting with =. No explanation, "
@@ -1308,7 +1311,6 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         ask_panel = new Marble.AskPanel () {
             system_prompt = ASK_FORMULA_PROMPT,
             hint = _("Describe the calculation…"),
-            accept_label = _("Put in Cell"),
             needs_context = true,
             no_context_message = _("Open a spreadsheet first.")
         };
@@ -1317,13 +1319,20 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         ask_panel.add_quick_ask (_("Sum the selection"), "Write a formula that adds up the selected numbers, for the cell it goes in.");
         ask_panel.add_quick_ask (_("Average the selection"), "Write a formula that averages the selected numbers, for the cell it goes in.");
         ask_panel.context_func = (done) => read_ask_context.begin (done);
-        ask_panel.accepted.connect ((text) => put_formula.begin (text));
+        // What a model may do goes through Marble's tools: it reads through the read tools, and the formula is a draft the person
+        // accepts on its card
+        try {
+            ask_panel.use_tools (AskSheet.registry_for (this), "com.oculusdesktop.cellmere", "sheet.put_formula", "formula");
+        } catch (Error e) {
+            warning ("Ask tools: %s", e.message);
+        }
     }
 
     // What the model is told: the active cell and its contents, and a sample of the selected values. Read when Ask is clicked.
     internal async void read_ask_context (Marble.AskPanel.ContextDone done) {
         var state = sheet_view.state;
         if (!state.is_open) {
+            ask_text = "";
             done ("");
             return;
         }
@@ -1360,37 +1369,8 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
                 if (lines.length > 40) text.append ("(more rows not shown)\n");
             }
         }
+        ask_text = text.str;
         done (text.str);
-    }
-
-    internal async void put_formula (string text) {
-        var state = sheet_view.state;
-        var entry = text.strip ();
-        if (state.sheet != asked_sheet || state.row != asked_row || state.col != asked_col) {
-            toast (_("The active cell changed, so nothing was entered."));
-            return;
-        }
-        if (entry == "" || entry.contains ("\n") || entry.length > 2000) {
-            toast (_("That answer is not something to put in a cell."));
-            return;
-        }
-        // A small model sometimes starts with another character (a dash for the equals sign): that would be typed into
-        // the cell as text, so it is not entered.
-        if (!entry.has_prefix ("=")) {
-            toast (_("That answer is not a formula, so nothing was entered."));
-            return;
-        }
-        var b = new Json.Builder ();
-        b.begin_object ().set_member_name ("input").add_string_value (entry);
-        b.set_member_name ("sheet").add_int_value (asked_sheet);
-        b.set_member_name ("cell").add_string_value (Refs.cell (target_row, target_col));
-        b.set_member_name ("force").add_boolean_value (false);
-        b.set_member_name ("fill").add_boolean_value (false);
-        b.end_object ();
-        var result = yield sheet_view.run ("cm.commit", Json.to_string (b.get_root (), false));
-        if (!result.ok) {
-            toast (_("The formula was not accepted: %s").printf (result.error ?? ""));
-        }
     }
 }
 
