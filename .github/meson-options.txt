@@ -1,0 +1,2 @@
+# CI's display is a private Xvfb, so the window tests can run
+-Dheadless_tests=true

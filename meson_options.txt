@@ -1,0 +1,2 @@
+option('headless_tests', type: 'boolean', value: false,
+    description: 'Run the window tests under `meson test`. Only where the display is a throwaway one (CI\'s Xvfb).')

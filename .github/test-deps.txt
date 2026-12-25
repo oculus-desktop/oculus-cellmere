@@ -1,0 +1,15 @@
+# The engine
+cargo
+rust
+git-core
+# The app and liboculuscraft (a meson subproject)
+pkgconfig(glib-2.0)
+pkgconfig(gtk4)
+pkgconfig(libadwaita-1)
+pkgconfig(json-glib-1.0)
+pkgconfig(granite-9)
+pkgconfig(marble-9)
+pkgconfig(marble-core-1)
+pkgconfig(pangocairo)
+pkgconfig(poppler-glib)
+gobject-introspection-devel
