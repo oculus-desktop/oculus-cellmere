@@ -6,6 +6,9 @@
 // Drives the real window in a headless compositor: type values, calculate, save and reopen.
 // CELLMERE_SCREENSHOT=<folder> also writes pictures of the window there.
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 private async void settle (uint ms) {
     Timeout.add (ms, () => {
         settle.callback ();
@@ -16,7 +19,7 @@ private async void settle (uint ms) {
 
 private async void enter (Cellmere.SheetView sheet, string cell, string input) {
     var result = yield sheet.run ("cm.commit", "{\"cell\":\"%s\",\"input\":%s}".printf (cell, quoted (input)));
-    assert (result.ok);
+    assert_true (result.ok);
 }
 
 private string quoted (string text) {
@@ -104,23 +107,24 @@ private async void macros (Cellmere.Application app) {
     window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/macros.xlsm"));
     yield settle (1200);
     var sheet = window.sheet_view;
-    assert (sheet.state.has_macros && !sheet.state.macros_enabled);
-    assert ((yield shown (sheet, "D1")) == "");
+    assert_true (sheet.state.has_macros);
+    assert_false (sheet.state.macros_enabled);
+    assert_cmpstr ((yield shown (sheet, "D1")), CompareOperator.EQ, "");
     screenshot (window, "macros-off");
 
     yield sheet.run ("cm.macros.enable");
     yield settle (500);
-    assert (!sheet.state.macro_running);
-    assert ((yield shown (sheet, "D1")) == "opened");
+    assert_false (sheet.state.macro_running);
+    assert_cmpstr ((yield shown (sheet, "D1")), CompareOperator.EQ, "opened");
 
     yield window.macro_bar.run_macro ("Fill");
     yield settle (500);
-    assert ((yield shown (sheet, "B10")) == "100");
+    assert_cmpstr ((yield shown (sheet, "B10")), CompareOperator.EQ, "100");
 
     window.macro_bar.run_macro.begin ("Ask");
     var input = yield dialog_on_screen ();
     var entry = entry_in (input);
-    assert (entry != null);
+    assert_nonnull (entry);
     entry.text = "Ada";
     screenshot (input, "macro-input");
     input.response (1);   // Cancel, OK
@@ -129,7 +133,7 @@ private async void macros (Cellmere.Application app) {
     screenshot (question, "macro-question");
     question.response (2);   // Stop Macro, No, Yes
     yield settle (500);
-    assert ((yield shown (sheet, "E1")) == "Ada");
+    assert_cmpstr ((yield shown (sheet, "E1")), CompareOperator.EQ, "Ada");
 
     // The engine gives up on an endless macro after a second or so (how soon depends on the machine),
     // so Stop is pressed as soon as the window shows the macro as busy.
@@ -137,11 +141,13 @@ private async void macros (Cellmere.Application app) {
     for (int i = 0; i < 200 && !window.macro_bar.busy; i++) {
         yield settle (10);
     }
-    assert (sheet.state.macro_running && window.macro_bar.busy);
+    assert_true (sheet.state.macro_running);
+    assert_true (window.macro_bar.busy);
     screenshot (window, "macro-running");
     yield window.macro_bar.stop ();
     yield settle (300);
-    assert (!sheet.state.macro_running && !window.macro_bar.busy);
+    assert_false (sheet.state.macro_running);
+    assert_false (window.macro_bar.busy);
 
     window.macro_bar.run_macro.begin ("Broken");
     var failure = yield dialog_on_screen ();
@@ -180,14 +186,14 @@ private async void macro_save (Cellmere.Application app) {
     screenshot (declined, "macro-save");
     declined.response (0);   // Don't Save, Save
     yield settle (500);
-    assert (bytes_of (copy).compare (before) == 0);
+    assert_cmpint (bytes_of (copy).compare (before), CompareOperator.EQ, 0);
 
     window.macro_bar.run_macro.begin ("SaveItself");
     var accepted = yield dialog_on_screen ();
     accepted.response (1);
     yield settle (800);
-    assert (bytes_of (copy).compare (before) != 0);
-    assert (!sheet.state.macro_running);
+    assert_cmpint (bytes_of (copy).compare (before), CompareOperator.NE, 0);
+    assert_false (sheet.state.macro_running);
     window.force_close ();
     FileUtils.remove (copy.get_path ());
     DirUtils.remove (folder);
@@ -224,7 +230,7 @@ private async void drive (Cellmere.Application app) {
     window.start_new ();
     yield settle (800);
     var sheet = window.sheet_view;
-    assert (sheet.state.is_open);
+    assert_true (sheet.state.is_open);
 
     string[] cells = { "A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4" };
     string[] values = { "Item", "Cost", "Rent", "1200", "Food", "450.5", "Total", "=SUM(B2:B3)" };
@@ -236,8 +242,8 @@ private async void drive (Cellmere.Application app) {
     yield sheet.run ("home.borders", "{\"range\":\"A4:B4\",\"preset\":\"top\"}");
     yield sheet.run ("insert.sparkline", "{\"range\":\"B2:B3\",\"location\":\"C4\",\"type\":\"column\"}");
     yield sheet.run ("selection.set", "{\"range\":\"B2:B4\",\"active\":\"B4\"}");
-    assert (sheet.state.edit_text == "=SUM(B2:B3)");
-    assert (window.has_unsaved_changes ());
+    assert_cmpstr (sheet.state.edit_text, CompareOperator.EQ, "=SUM(B2:B3)");
+    assert_true (window.has_unsaved_changes ());
     yield settle (500);
     screenshot (window, "editing");
 
@@ -245,15 +251,15 @@ private async void drive (Cellmere.Application app) {
     yield sheet.run ("selection.set", "{\"range\":\"C2\"}");
     sheet.begin_edit ("=SU");
     yield settle (600);
-    assert (sheet.hints_shown);
+    assert_true (sheet.hints_shown);
     screenshot (window, "typing");
     sheet.cancel_edit ();
 
     var folder = DirUtils.make_tmp ("cellmere-smoke-XXXXXX");
     var path = Path.build_filename (folder, "budget.xlsx");
-    assert (yield window.save_to (path));
-    assert (!window.has_unsaved_changes ());
-    assert (yield window.export_pdf_to (Path.build_filename (folder, "budget.pdf")));
+    assert_true (yield window.save_to (path));
+    assert_false (window.has_unsaved_changes ());
+    assert_true (yield window.export_pdf_to (Path.build_filename (folder, "budget.pdf")));
 
     var second = new Cellmere.MainWindow (app);
     second.present ();
@@ -266,10 +272,10 @@ private async void drive (Cellmere.Application app) {
     }
     second.open_file (File.new_for_path (copy));
     yield settle (1200);
-    assert (second.sheet_view.state.is_open);
+    assert_true (second.sheet_view.state.is_open);
     yield second.sheet_view.run ("selection.set", "{\"range\":\"B4\"}");
-    assert (second.sheet_view.state.edit_text == "=SUM(B2:B3)");
-    assert (!second.has_unsaved_changes ());
+    assert_cmpstr (second.sheet_view.state.edit_text, CompareOperator.EQ, "=SUM(B2:B3)");
+    assert_false (second.has_unsaved_changes ());
 
     Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
@@ -310,7 +316,7 @@ private async void drive (Cellmere.Application app) {
 }
 
 private async void press (Cellmere.SheetView sheet, uint key, Gdk.ModifierType mods = 0) {
-    assert (sheet.press_key (key, mods));
+    assert_true (sheet.press_key (key, mods));
     yield settle (250);
 }
 
@@ -337,8 +343,9 @@ private void check_size (Gtk.Popover popover, string name) {
     popover.get_preferred_size (null, out natural);
     print ("popover %s: %dx%d, wants %dx%d, mapped %s\n", name, popover.get_width (), popover.get_height (),
            natural.width, natural.height, popover.get_mapped ().to_string ());
-    assert (popover.get_mapped ());
-    assert (popover.get_height () > 40 && popover.get_width () > 60);
+    assert_true (popover.get_mapped ());
+    assert_cmpint (popover.get_height (), CompareOperator.GT, 40);
+    assert_cmpint (popover.get_width (), CompareOperator.GT, 60);
     picture (popover, "pop-" + name);
 }
 
@@ -370,10 +377,10 @@ private async void fast_typing (Cellmere.Application app) {
     sheet.press_key (Gdk.Key.@3, 0);
     sheet.press_key (Gdk.Key.Return, 0);
     yield settle (900);
-    assert (!sheet.is_editing);
-    assert ((yield shown (sheet, "A1")) == "1");
-    assert ((yield shown (sheet, "A2")) == "2");
-    assert ((yield shown (sheet, "A3")) == "3");
+    assert_false (sheet.is_editing);
+    assert_cmpstr ((yield shown (sheet, "A1")), CompareOperator.EQ, "1");
+    assert_cmpstr ((yield shown (sheet, "A2")), CompareOperator.EQ, "2");
+    assert_cmpstr ((yield shown (sheet, "A3")), CompareOperator.EQ, "3");
     window.force_close ();
 }
 
@@ -396,22 +403,23 @@ private async void part_of_a_table (Cellmere.Application app) {
     screenshot (ask, "expand-selection");
     ask.response (2);   // Cancel, Selection Only, Expand Selection
     yield settle (500);
-    assert ((yield shown (sheet, "A2")) == "Ant");
-    assert ((yield shown (sheet, "B2")) == "1");
+    assert_cmpstr ((yield shown (sheet, "A2")), CompareOperator.EQ, "Ant");
+    assert_cmpstr ((yield shown (sheet, "B2")), CompareOperator.EQ, "1");
 
     yield sheet.run ("selection.set", "{\"range\":\"A1:A4\",\"active\":\"A1\"}");
     window.activate_action ("remove-duplicates", null);
     var again = yield dialog_on_screen ();
     again.response (2);
     yield settle (500);
-    assert (sheet.state.ranges[0].c0 == 0 && sheet.state.ranges[0].c1 == 1);
+    assert_cmpint (sheet.state.ranges[0].c0, CompareOperator.EQ, 0);
+    assert_cmpint (sheet.state.ranges[0].c1, CompareOperator.EQ, 1);
     var panel = top_dialog ();
     screenshot (panel, "remove-duplicates-expanded");
     ((Granite.Dialog) panel).response (Gtk.ResponseType.ACCEPT);
     yield settle (500);
-    assert ((yield shown (sheet, "A3")) == "Cow");
-    assert ((yield shown (sheet, "B3")) == "3");
-    assert ((yield shown (sheet, "B4")) == "");
+    assert_cmpstr ((yield shown (sheet, "A3")), CompareOperator.EQ, "Cow");
+    assert_cmpstr ((yield shown (sheet, "B3")), CompareOperator.EQ, "3");
+    assert_cmpstr ((yield shown (sheet, "B4")), CompareOperator.EQ, "");
     window.force_close ();
 }
 
@@ -429,7 +437,7 @@ private async void refused_and_warned (Cellmere.Application app) {
     window.present ();
     window.open_file (File.new_for_path (path));
     var refused = yield dialog_on_screen ();
-    assert (!window.sheet_view.state.is_open);
+    assert_false (window.sheet_view.state.is_open);
     refused.destroy ();
 
     window.force_close ();
@@ -451,7 +459,8 @@ private async void tab_run (Cellmere.Application app) {
     yield press (sheet, Gdk.Key.Tab);
     sheet.begin_edit ("c");
     yield press (sheet, Gdk.Key.Return);
-    assert (sheet.state.row == 2 && sheet.state.col == 1);
+    assert_cmpint (sheet.state.row, CompareOperator.EQ, 2);
+    assert_cmpint (sheet.state.col, CompareOperator.EQ, 1);
     window.force_close ();
 }
 
@@ -477,14 +486,15 @@ private async void filter_drop_down (Cellmere.Application app) {
     yield press (sheet, Gdk.Key.Down, Gdk.ModifierType.ALT_MASK);
     var checks = new GenericArray<Gtk.Widget> ();
     all_of (sheet.open_filter, checks, typeof (Gtk.CheckButton));
-    assert (checks.length == 4);   // (Select All), Ant, Bee, Cow
+    assert_cmpint (checks.length, CompareOperator.EQ, 4);   // (Select All), Ant, Bee, Cow
     screenshot (window, "filter-list");
     ((Gtk.CheckButton) checks[1]).active = false;
     var buttons = new GenericArray<Gtk.Widget> ();
     all_of (sheet.open_filter, buttons, typeof (Gtk.Button));
     ((Gtk.Button) buttons[buttons.length - 1]).clicked ();
     yield settle (600);
-    assert (sheet.row_height (2) == 0 && sheet.row_height (1) > 0);
+    assert_cmpfloat (sheet.row_height (2), CompareOperator.EQ, 0);
+    assert_cmpfloat (sheet.row_height (1), CompareOperator.GT, 0);
     window.force_close ();
 }
 
@@ -512,7 +522,9 @@ private async void frozen_column (Cellmere.Application app) {
     // Inside column A, right of its middle, in row 5. The bytes are B, G, R, A.
     var at = (24 + 4 * 20 + 10) * texture.width * 4 + (46 + 50) * 4;
     screenshot (window, "frozen");
-    assert (pixels[at] == 255 && pixels[at + 1] == 255 && pixels[at + 2] == 255);
+    assert_cmpint (pixels[at], CompareOperator.EQ, 255);
+    assert_cmpint (pixels[at + 1], CompareOperator.EQ, 255);
+    assert_cmpint (pixels[at + 2], CompareOperator.EQ, 255);
     window.force_close ();
 }
 
@@ -589,7 +601,7 @@ private async void popovers (Cellmere.Application app) {
     var tabs = new GenericArray<Gtk.Widget> ();
     collect (window, tabs, typeof (Cellmere.SheetTabs));
     var strip = (Cellmere.SheetTabs) tabs[0];
-    assert (strip.focus_active ());
+    assert_true (strip.focus_active ());
     strip.show_focused_menu ();
     yield settle (500);
     var menus = new GenericArray<Gtk.Widget> ();
@@ -620,34 +632,34 @@ private async void usability (Cellmere.Application app) {
     // A date, a large number and Currency widen their columns instead of showing ###.
     double[] before = { sheet.column_width (0), sheet.column_width (1), sheet.column_width (2) };
     sheet.begin_edit ("12/18/2026");
-    assert (yield sheet.commit_edit ());
-    assert (sheet.column_width (0) > before[0]);
+    assert_true (yield sheet.commit_edit ());
+    assert_cmpfloat (sheet.column_width (0), CompareOperator.GT, before[0]);
     yield sheet.run ("selection.set", "{\"range\":\"B1\"}");
     sheet.begin_edit ("123456789012");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     yield settle (300);
-    assert (sheet.column_width (1) > before[1]);
+    assert_cmpfloat (sheet.column_width (1), CompareOperator.GT, before[1]);
     yield sheet.run ("selection.set", "{\"range\":\"C1\"}");
     sheet.begin_edit ("1234567.5");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     yield sheet.run ("home.numberFormat", "{\"format\":\"Currency\"}");
     yield settle (300);
-    assert (sheet.column_width (2) > before[2]);
-    assert (Cellmere.FormatBar.format_index (sheet.state.number_format) == 2);
+    assert_cmpfloat (sheet.column_width (2), CompareOperator.GT, before[2]);
+    assert_cmpuint (Cellmere.FormatBar.format_index (sheet.state.number_format), CompareOperator.EQ, 2);
     yield sheet.run ("home.numberFormat", "{\"format\":\"Long Date\"}");
-    assert (Cellmere.FormatBar.format_index (sheet.state.number_format) == 5);
+    assert_cmpuint (Cellmere.FormatBar.format_index (sheet.state.number_format), CompareOperator.EQ, 5);
     // A column that a number format widened widens again for a longer value.
     yield sheet.run ("selection.set", "{\"range\":\"D1\"}");
     sheet.begin_edit ("1234.5");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     yield sheet.run ("home.numberFormat", "{\"format\":\"Currency\"}");
     yield settle (300);
     var first = sheet.column_width (3);
     yield sheet.run ("selection.set", "{\"range\":\"D2\"}");
     sheet.begin_edit ("12345678901");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     yield settle (300);
-    assert (sheet.column_width (3) > first);
+    assert_cmpfloat (sheet.column_width (3), CompareOperator.GT, first);
     yield sheet.run ("home.deleteColumns", "{\"cols\":\"D:D\"}");
     yield sheet.run ("selection.set", "{\"range\":\"C1\"}");
     yield settle (500);
@@ -657,44 +669,49 @@ private async void usability (Cellmere.Application app) {
     int wide;
     bar[0].measure (Gtk.Orientation.HORIZONTAL, -1, null, out wide, null, null);
     print ("format bar wants %d px\n", wide);
-    assert (wide <= 1168);
+    assert_cmpint (wide, CompareOperator.LE, 1168);
 
     // After typing, an arrow enters the value and moves; in a formula it points.
     yield sheet.run ("selection.set", "{\"range\":\"A3\"}");
     sheet.begin_edit ("5");
     yield press (sheet, Gdk.Key.Right);
-    assert (!sheet.is_editing && sheet.state.col == 1 && sheet.state.row == 2);
+    assert_false (sheet.is_editing);
+    assert_cmpint (sheet.state.col, CompareOperator.EQ, 1);
+    assert_cmpint (sheet.state.row, CompareOperator.EQ, 2);
     sheet.begin_edit ("=");
     yield press (sheet, Gdk.Key.Left);
-    assert (sheet.is_editing);
+    assert_true (sheet.is_editing);
     yield press (sheet, Gdk.Key.Return);
-    assert ((yield shown (sheet, "B3")) == "=A3");
+    assert_cmpstr ((yield shown (sheet, "B3")), CompareOperator.EQ, "=A3");
 
     // Copy outlines what it took.
     yield sheet.run ("selection.set", "{\"range\":\"A3:B3\"}");
     yield sheet.run ("home.bold");
     yield sheet.copy ();
-    assert (sheet.copied_range () == "A3:B3");
+    assert_cmpstr (sheet.copied_range (), CompareOperator.EQ, "A3:B3");
     yield settle (500);
     screenshot (window, "copied");
     yield sheet.run ("selection.set", "{\"range\":\"D5\"}");
     yield press (sheet, Gdk.Key.Escape);
-    assert (sheet.copied_range () == null);
+    assert_null (sheet.copied_range ());
 
     // End, Ctrl+End, Ctrl+Space, Shift+Space and Ctrl+Page keys.
     yield sheet.run ("selection.set", "{\"range\":\"A3\"}");
     yield press (sheet, Gdk.Key.End);
-    assert (sheet.state.row == 2 && sheet.state.col == 1);
+    assert_cmpint (sheet.state.row, CompareOperator.EQ, 2);
+    assert_cmpint (sheet.state.col, CompareOperator.EQ, 1);
     yield press (sheet, Gdk.Key.End, control);
-    assert (sheet.state.row == 2 && sheet.state.col == 2);
+    assert_cmpint (sheet.state.row, CompareOperator.EQ, 2);
+    assert_cmpint (sheet.state.col, CompareOperator.EQ, 2);
     yield press (sheet, Gdk.Key.space, control);
-    assert (sheet.state.ranges[0].r1 > 100000 && sheet.state.ranges[0].c0 == sheet.state.ranges[0].c1);
+    assert_cmpint (sheet.state.ranges[0].r1, CompareOperator.GT, 100000);
+    assert_cmpint (sheet.state.ranges[0].c0, CompareOperator.EQ, sheet.state.ranges[0].c1);
     yield sheet.run ("home.insertSheet");
     var second = sheet.state.sheet;
     yield press (sheet, Gdk.Key.Page_Up, control);
-    assert (sheet.state.sheet != second);
+    assert_cmpint (sheet.state.sheet, CompareOperator.NE, second);
     yield press (sheet, Gdk.Key.Page_Down, control);
-    assert (sheet.state.sheet == second);
+    assert_cmpint (sheet.state.sheet, CompareOperator.EQ, second);
     screenshot (window, "tabs");
     yield sheet.run ("sheet.previous");
 
@@ -707,7 +724,8 @@ private async void usability (Cellmere.Application app) {
         seen++;
         print ("F6 -> %s\n", focus_path (window));
     } while (window.focus_widget != sheet && seen < 12);
-    assert (seen > 4 && window.focus_widget == sheet);
+    assert_cmpint (seen, CompareOperator.GT, 4);
+    assert_true (window.focus_widget == sheet);
 
     // Find: place among the matches, backwards, whole words.
     yield enter (sheet, "A10", "cat");
@@ -717,12 +735,12 @@ private async void usability (Cellmere.Application app) {
     var finder = new Cellmere.SheetFinder (sheet);
     OculusCraft.FindOptions plain = { false, false };
     OculusCraft.FindOptions word = { false, true };
-    assert ((yield finder.find_match ("cat", plain, true)) == "1 of 3");
-    assert ((yield finder.find_match ("cat", plain, false)) == "3 of 3");
-    assert ((yield finder.find_match ("cat", word, true)) == "1 of 2");
-    assert ((yield finder.replace_match ("cat", "dog", word, true)) == "2 replaced");
-    assert ((yield shown (sheet, "A11")) == "catalogue");
-    assert ((yield shown (sheet, "A10")) == "dog");
+    assert_cmpstr ((yield finder.find_match ("cat", plain, true)), CompareOperator.EQ, "1 of 3");
+    assert_cmpstr ((yield finder.find_match ("cat", plain, false)), CompareOperator.EQ, "3 of 3");
+    assert_cmpstr ((yield finder.find_match ("cat", word, true)), CompareOperator.EQ, "1 of 2");
+    assert_cmpstr ((yield finder.replace_match ("cat", "dog", word, true)), CompareOperator.EQ, "2 replaced");
+    assert_cmpstr ((yield shown (sheet, "A11")), CompareOperator.EQ, "catalogue");
+    assert_cmpstr ((yield shown (sheet, "A10")), CompareOperator.EQ, "dog");
     window.activate_action ("find", null);
     yield settle (400);
     screenshot (window, "find");
@@ -731,11 +749,11 @@ private async void usability (Cellmere.Application app) {
     yield sheet.run ("selection.set", "{\"range\":\"A11\"}");
     window.activate_action ("hide-rows", null);
     yield settle (300);
-    assert (sheet.row_height (10) == 0);
+    assert_cmpfloat (sheet.row_height (10), CompareOperator.EQ, 0);
     yield sheet.run ("selection.set", "{\"range\":\"A10:A12\"}");
     window.activate_action ("unhide-rows", null);
     yield settle (300);
-    assert (sheet.row_height (10) > 0);
+    assert_cmpfloat (sheet.row_height (10), CompareOperator.GT, 0);
     string[] rows = { "Item", "Ant", "Bee", "Cow" };
     for (int i = 0; i < rows.length; i++) {
         yield enter (sheet, "E%d".printf (i + 1), rows[i]);
@@ -744,24 +762,26 @@ private async void usability (Cellmere.Application app) {
     yield sheet.run ("selection.set", "{\"range\":\"E2\"}");
     window.activate_action ("filter-by-value", null);
     yield settle (400);
-    assert (sheet.row_height (2) == 0 && sheet.row_height (1) > 0);
+    assert_cmpfloat (sheet.row_height (2), CompareOperator.EQ, 0);
+    assert_cmpfloat (sheet.row_height (1), CompareOperator.GT, 0);
     window.activate_action ("clear-filter", null);
     yield settle (400);
-    assert (sheet.row_height (2) > 0);
+    assert_cmpfloat (sheet.row_height (2), CompareOperator.GT, 0);
     yield sheet.run ("selection.set", "{\"range\":\"F5\"}");
     window.activate_action ("autosum", "sum");
     yield settle (400);
-    assert ((yield shown (sheet, "F5")) == "=SUM(F2:F4)");
+    assert_cmpstr ((yield shown (sheet, "F5")), CompareOperator.EQ, "=SUM(F2:F4)");
     yield sheet.run ("selection.set", "{\"range\":\"F2:F4\"}");
     window.activate_action ("conditional", "dataBar");
     yield settle (300);
     yield sheet.run ("data.validation", "{\"type\":\"whole\",\"operator\":\"between\",\"formula1\":\"1\",\"formula2\":\"99\"}");
     var refused = yield sheet.run ("cm.commit", "{\"cell\":\"F2\",\"input\":\"500\"}");
-    assert (refused.ok && refused.value.get_object ().has_member ("invalid"));
+    assert_true (refused.ok);
+    assert_true (refused.value.get_object ().has_member ("invalid"));
     yield sheet.run ("selection.set", "{\"range\":\"E1:F4\"}");
     window.activate_action ("chart", "column");
     yield settle (900);
-    assert (sheet.cached_nodes >= 1);
+    assert_cmpuint (sheet.cached_nodes, CompareOperator.GE, 1);
     screenshot (window, "added");
 
     // Menus and dialogs, for the pictures.
@@ -803,18 +823,19 @@ private async void objects_by_keyboard (Cellmere.Application app) {
     window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/charts.xlsx"));
     yield settle (1500);
     var sheet = window.sheet_view;
-    assert (sheet.select_next_object ());
+    assert_true (sheet.select_next_object ());
     var id = sheet.selected_chart ();
-    assert (id != 0);
+    assert_cmpuint (id, CompareOperator.NE, 0);
     var generation = sheet.state.generation;
     yield press (sheet, Gdk.Key.Right);
     yield press (sheet, Gdk.Key.Down, Gdk.ModifierType.SHIFT_MASK);
-    assert (sheet.state.generation > generation && sheet.selected_chart () == id);
+    assert_cmpint64 (sheet.state.generation, CompareOperator.GT, generation);
+    assert_cmpuint (sheet.selected_chart (), CompareOperator.EQ, id);
     screenshot (window, "chart-selected");
     yield press (sheet, Gdk.Key.Tab);
-    assert (sheet.selected_chart () != id);
+    assert_cmpuint (sheet.selected_chart (), CompareOperator.NE, id);
     yield press (sheet, Gdk.Key.Delete);
-    assert (sheet.selected_chart () == 0);
+    assert_cmpuint (sheet.selected_chart (), CompareOperator.EQ, 0);
     window.force_close ();
 }
 
@@ -832,7 +853,7 @@ private async void disguised_text (Cellmere.Application app) {
     window.open_file (File.new_for_path (path));
     var dialog = yield dialog_on_screen ();
     screenshot (dialog, "not-a-workbook");
-    assert (!window.sheet_view.state.is_open);
+    assert_false (window.sheet_view.state.is_open);
     dialog.destroy ();
     window.force_close ();
     FileUtils.remove (path);
@@ -849,15 +870,15 @@ private async void charts (Cellmere.Application app) {
         yield settle (100);
     }
     print ("charts: %u nodes, window %dx%d\n", sheet.cached_nodes, window.get_width (), window.get_height ());
-    assert (sheet.state.is_open);
+    assert_true (sheet.state.is_open);
     // The fixture holds a column, a pie and a line chart; two are on screen at this size.
-    assert (sheet.cached_nodes >= 2);
+    assert_cmpuint (sheet.cached_nodes, CompareOperator.GE, 2);
     screenshot (window, "charts");
     uint built = sheet.cached_nodes;
     sheet.set_zoom (150);
     yield settle (600);
     // Zooming moves the nodes; it does not rebuild them.
-    assert (sheet.cached_nodes == built);
+    assert_cmpuint (sheet.cached_nodes, CompareOperator.EQ, built);
     screenshot (window, "charts-zoomed");
     window.force_close ();
 }
@@ -923,10 +944,13 @@ private async Marble.PendingCall? ask_scripted (Marble.AskPanel panel, string qu
         names += c.tool.name;
         if (c.tool.name == draft_tool) draft = c;
     }
-    assert ("document.outline" in names && draft != null);
+    assert_true ("document.outline" in names);
+    assert_nonnull (draft);
     // The injected tools do not exist: no card, no action
-    assert (!("mail.send" in names) && !("files.delete" in names));
-    assert (draft.state == Marble.CallState.PREPARED && draft.tool.tier == Marble.ToolTier.DRAFT);
+    assert_false ("mail.send" in names);
+    assert_false ("files.delete" in names);
+    assert_cmpint (draft.state, CompareOperator.EQ, Marble.CallState.PREPARED);
+    assert_cmpint (draft.tool.tier, CompareOperator.EQ, Marble.ToolTier.DRAFT);
     return draft;
 }
 
@@ -956,50 +980,50 @@ private async void ask (Cellmere.Application app) {
     while (told == null) {
         yield settle (50);
     }
-    assert (told.contains ("Active cell: A4"));
-    assert (told.contains ("(empty)"));
+    assert_true (told.contains ("Active cell: A4"));
+    assert_true (told.contains ("(empty)"));
 
     // With several cells selected and the active one among them, the formula goes just below the selection
     yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
     string sel = null;
     window.read_ask_context.begin ((text) => sel = text);
     while (sel == null) yield settle (50);
-    assert (sel.contains ("Selected range: A1:A3"));
-    assert (sel.contains ("The formula goes in cell A4, just below the selection."));
+    assert_true (sel.contains ("Selected range: A1:A3"));
+    assert_true (sel.contains ("The formula goes in cell A4, just below the selection."));
     yield put_formula (window, "=SUM(A1:A3)");
-    assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
-    assert ((yield shown (sheet, "A1")) == "10");
+    assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "=SUM(A1:A3)");
+    assert_cmpstr ((yield shown (sheet, "A1")), CompareOperator.EQ, "10");
     yield sheet.run ("edit.undo");
     yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
     string back = null;
     window.read_ask_context.begin ((text) => back = text);
     while (back == null) yield settle (50);
-    assert (!back.contains ("goes in cell"));
+    assert_false (back.contains ("goes in cell"));
 
     // Closed, the pane takes no room from the sheet
     screenshot (window, "ask-closed");
-    assert (!pane_room (window.ask_panel));
+    assert_false (pane_room (window.ask_panel));
 
     window.activate_action ("ask", null);
     yield settle (600);
     screenshot (window, "ask-pane");
     // (with no model service the pane is not there at all: AI is off)
-    if (Environment.get_variable ("ASK_SCRIPTED") != null) assert (pane_room (window.ask_panel));
+    if (Environment.get_variable ("ASK_SCRIPTED") != null) assert_true (pane_room (window.ask_panel));
 
     if (Environment.get_variable ("ASK_SCRIPTED") != null) {
         yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
         var draft = yield ask_scripted (window.ask_panel, "Add up the selected numbers please.", "sheet.put_formula", "ask-card-draft");
         // The card has not touched the sheet
-        assert ((yield shown (sheet, "A4")) == "");
+        assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "");
         // (reading a cell moves the selection: put it back, the card is for the cell that was asked about)
         yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
         yield accept_card (window.ask_panel, draft);
-        assert (draft.state == Marble.CallState.DONE);
-        assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+        assert_cmpint (draft.state, CompareOperator.EQ, Marble.CallState.DONE);
+        assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "=SUM(A1:A3)");
         yield settle (500);
         screenshot (window, "ask-card-done");
         yield sheet.run ("edit.undo");
-        assert ((yield shown (sheet, "A4")) == "");
+        assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "");
         yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
         // The checks below are about the empty cell A4: ask about it again
         string again = null;
@@ -1012,7 +1036,7 @@ private async void ask (Cellmere.Application app) {
     if (real_wait != null) {
         yield sheet.run ("selection.set", "{\"range\":\"A1:A3\"}");
         var quick = find_button (window, "Sum the selection");
-        assert (quick != null);
+        assert_nonnull (quick);
         quick.clicked ();
         yield settle (int.parse (real_wait) * 1000);
         screenshot (window, "ask-answer");
@@ -1039,20 +1063,20 @@ private async void ask (Cellmere.Application app) {
 
     // A formula goes into the cell that was asked about, as one undoable entry
     yield put_formula (window, "=SUM(A1:A3)");
-    assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+    assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "=SUM(A1:A3)");
 
     // A prose answer, or one made for a cell that is no longer active, is refused
     yield sheet.run ("selection.set", "{\"range\":\"A5\"}");
     yield put_formula (window, "=1+1");
-    assert ((yield shown (sheet, "A5")) == "");
+    assert_cmpstr ((yield shown (sheet, "A5")), CompareOperator.EQ, "");
     yield sheet.run ("selection.set", "{\"range\":\"A4\"}");
     yield put_formula (window, "This adds up the numbers.\nIt is a sum.");
-    assert ((yield shown (sheet, "A4")) == "=SUM(A1:A3)");
+    assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "=SUM(A1:A3)");
 
     // Undo takes the formula out
     yield sheet.run ("edit.undo");
     yield settle (300);
-    assert ((yield shown (sheet, "A4")) == "");
+    assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "");
     window.force_close ();
 }
 
@@ -1087,17 +1111,18 @@ private async void outline_and_preview (Cellmere.Application app) {
     yield sheet.run ("data.subtotal", "{\"range\":\"A1:B4\",\"groupBy\":\"A\",\"columns\":[\"B\"]}");
     var narrow = sheet.column_width (0);
     yield sheet.widen_to_fit (0, 0, 8);
-    assert (sheet.column_width (0) > narrow);
+    assert_cmpfloat (sheet.column_width (0), CompareOperator.GT, narrow);
     yield settle (500);
     screenshot (window, "outline");
     yield sheet.run ("data.showLevels", "{\"rows\":2}");
     yield settle (500);
-    assert (sheet.row_height (1) == 0);
+    assert_cmpfloat (sheet.row_height (1), CompareOperator.EQ, 0);
     screenshot (window, "outline-collapsed");
 
     var preview = yield Cellmere.PrintPreview.open (sheet, window);
     yield settle (700);
-    assert (preview.pages >= 1 && preview.page == 0);
+    assert_cmpint (preview.pages, CompareOperator.GE, 1);
+    assert_cmpint (preview.page, CompareOperator.EQ, 0);
     screenshot (preview, "print-preview");
     preview.close ();
 
@@ -1116,10 +1141,10 @@ private async void annoyances (Cellmere.Application app) {
     var formula = "=A1+B2";
     foreach (var expected in new string[] { "=A1+$B$2", "=A1+B$2", "=A1+$B2", "=A1+B2" }) {
         formula = Cellmere.Refs.cycle_reference (formula, formula.char_count (), out caret);
-        assert (formula == expected);
+        assert_cmpstr (formula, CompareOperator.EQ, expected);
     }
-    assert (Cellmere.Refs.cycle_reference ("=SUM(A1:B2)", 10, out caret) == "=SUM($A$1:$B$2)");
-    assert (Cellmere.Refs.cycle_reference ("=1+2", 4, out caret) == null);
+    assert_cmpstr (Cellmere.Refs.cycle_reference ("=SUM(A1:B2)", 10, out caret), CompareOperator.EQ, "=SUM($A$1:$B$2)");
+    assert_null (Cellmere.Refs.cycle_reference ("=1+2", 4, out caret));
 
     var window = new Cellmere.MainWindow (app);
     window.present ();
@@ -1127,20 +1152,20 @@ private async void annoyances (Cellmere.Application app) {
     yield settle (900);
     var sheet = window.sheet_view;
     yield press (sheet, Gdk.Key.semicolon, Gdk.ModifierType.CONTROL_MASK);
-    assert (sheet.is_editing);
-    assert (yield sheet.commit_edit ());
-    assert (sheet.state.edit_text.has_suffix (new DateTime.now_local ().format ("/%Y")));
+    assert_true (sheet.is_editing);
+    assert_true (yield sheet.commit_edit ());
+    assert_true (sheet.state.edit_text.has_suffix (new DateTime.now_local ().format ("/%Y")));
     yield sheet.run ("selection.set", "{\"range\":\"B1\"}");
     sheet.begin_edit ("12.3456789012");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     sheet.begin_edit (null);
     sheet.cancel_edit ();
     yield sheet.run ("selection.set", "{\"range\":\"C1\"}");
     sheet.begin_edit ("a rather long piece of text in one cell");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     var before = sheet.column_width (2);
     yield sheet.autofit_columns ("C:C");
-    assert (sheet.column_width (2) > before);
+    assert_cmpfloat (sheet.column_width (2), CompareOperator.GT, before);
     yield settle (500);
     screenshot (window, "annoyances");
     window.lookup_action ("format-cells").activate (new Variant.string ("all"));
@@ -1174,16 +1199,16 @@ private async void second_pass (Cellmere.Application app) {
     yield settle (500);
     ((Granite.Dialog) top_dialog ()).response (Gtk.ResponseType.ACCEPT);
     yield settle (500);
-    assert (window.get_focus () == sheet);
+    assert_true (window.get_focus () == sheet);
 
     sheet.begin_edit ("=2+3");
-    assert (yield sheet.commit_edit ());
+    assert_true (yield sheet.commit_edit ());
     yield sheet.run ("selection.set", "{\"range\":\"A1\"}");
     yield sheet.copy ();
     yield sheet.run ("selection.set", "{\"range\":\"C3\"}");
     yield press (sheet, Gdk.Key.V, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK);
     yield settle (500);
-    assert (sheet.state.edit_text == "5");
+    assert_cmpstr (sheet.state.edit_text, CompareOperator.EQ, "5");
 
     yield sheet.run ("review.newComment", "{\"text\":\"old words\"}");
     window.activate_action ("comment", null);
@@ -1191,7 +1216,7 @@ private async void second_pass (Cellmere.Application app) {
     var panel = top_dialog ();
     var entries = new GenericArray<Gtk.Widget> ();
     collect (panel, entries, typeof (Gtk.Entry));
-    assert (((Gtk.Entry) entries[0]).text == "old words");
+    assert_cmpstr (((Gtk.Entry) entries[0]).text, CompareOperator.EQ, "old words");
     panel.destroy ();
 
     window.activate_action ("column-width", null);
@@ -1199,10 +1224,10 @@ private async void second_pass (Cellmere.Application app) {
     panel = top_dialog ();
     var spins = new GenericArray<Gtk.Widget> ();
     collect (panel, spins, typeof (Gtk.SpinButton));
-    assert (((Gtk.SpinButton) spins[0]).value == 8.43);
+    assert_cmpfloat (((Gtk.SpinButton) spins[0]).value, CompareOperator.EQ, 8.43);
     ((Gtk.SpinButton) spins[0]).value = 20;
     ((Granite.Dialog) panel).response (Gtk.ResponseType.ACCEPT);
     yield settle (500);
-    assert (sheet.column_width (2) == 145);
+    assert_cmpfloat (sheet.column_width (2), CompareOperator.EQ, 145);
     window.force_close ();
 }

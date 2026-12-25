@@ -5,6 +5,9 @@
 
 // The engine's JSON as the window reads it. No engine and no display.
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 private Json.Node parse (string text) {
     try {
         return Json.from_string (text);
@@ -14,10 +17,11 @@ private Json.Node parse (string text) {
 }
 
 void test_closed_workbook () {
-    assert (!new Cellmere.Engine.WorkbookState (null).is_open);
+    assert_false (new Cellmere.Engine.WorkbookState (null).is_open);
     var closed = new Cellmere.Engine.WorkbookState (parse ("{\"open\":false}"));
-    assert (!closed.is_open);
-    assert (closed.number_format == "General" && closed.zoom == 100);
+    assert_false (closed.is_open);
+    assert_cmpstr (closed.number_format, CompareOperator.EQ, "General");
+    assert_cmpint (closed.zoom, CompareOperator.EQ, 100);
 }
 
 void test_open_workbook () {
@@ -32,15 +36,36 @@ void test_open_workbook () {
         "style": {"font": "Inter", "size": 12.5, "bold": true, "italic": false, "underline": true,
                   "wrap": false, "align": "right", "numberFormat": "0%"}
     }"""));
-    assert (s.is_open && s.dirty && s.has_macros && !s.macros_enabled);
-    assert (s.can_undo && !s.can_redo);
-    assert (s.path == null && s.title == "Budget" && s.generation == 7);
-    assert (s.tabs.length == 2 && s.tabs[0].color == null && !s.tabs[1].shown && s.tabs[1].color == "#ff0000");
-    assert (s.row == 4 && s.col == 2 && s.anchor_row == 1 && s.anchor_col == 0);
-    assert (s.ranges.length == 1 && s.ranges[0].contains (4, 2) && s.ranges[0].contains (1, 0));
-    assert (!s.ranges[0].contains (5, 2) && !s.ranges[0].contains (1, 3));
-    assert (s.freeze_rows == 1 && s.freeze_cols == 2 && s.zoom == 125);
-    assert (s.font == "Inter" && s.font_size == 12.5 && s.bold && s.underline && s.number_format == "0%");
+    assert_true (s.is_open);
+    assert_true (s.dirty);
+    assert_true (s.has_macros);
+    assert_false (s.macros_enabled);
+    assert_true (s.can_undo);
+    assert_false (s.can_redo);
+    assert_null (s.path);
+    assert_cmpstr (s.title, CompareOperator.EQ, "Budget");
+    assert_cmpint64 (s.generation, CompareOperator.EQ, 7);
+    assert_cmpint (s.tabs.length, CompareOperator.EQ, 2);
+    assert_null (s.tabs[0].color);
+    assert_false (s.tabs[1].shown);
+    assert_cmpstr (s.tabs[1].color, CompareOperator.EQ, "#ff0000");
+    assert_cmpint (s.row, CompareOperator.EQ, 4);
+    assert_cmpint (s.col, CompareOperator.EQ, 2);
+    assert_cmpint (s.anchor_row, CompareOperator.EQ, 1);
+    assert_cmpint (s.anchor_col, CompareOperator.EQ, 0);
+    assert_cmpint (s.ranges.length, CompareOperator.EQ, 1);
+    assert_true (s.ranges[0].contains (4, 2));
+    assert_true (s.ranges[0].contains (1, 0));
+    assert_false (s.ranges[0].contains (5, 2));
+    assert_false (s.ranges[0].contains (1, 3));
+    assert_cmpint (s.freeze_rows, CompareOperator.EQ, 1);
+    assert_cmpint (s.freeze_cols, CompareOperator.EQ, 2);
+    assert_cmpint (s.zoom, CompareOperator.EQ, 125);
+    assert_cmpstr (s.font, CompareOperator.EQ, "Inter");
+    assert_cmpfloat (s.font_size, CompareOperator.EQ, 12.5);
+    assert_true (s.bold);
+    assert_true (s.underline);
+    assert_cmpstr (s.number_format, CompareOperator.EQ, "0%");
 }
 
 void test_viewport () {
@@ -61,22 +86,45 @@ void test_viewport () {
                      "italic": false, "outline": {"color": "#123456", "width": 1.5}, "rotation": 15}],
         "sparklines": [{"r": 5, "c": 5, "primitives": []}]
     }""").get_object ());
-    assert (v.generation == 3 && !v.gridlines);
+    assert_cmpint64 (v.generation, CompareOperator.EQ, 3);
+    assert_false (v.gridlines);
     unowned var cell = v.cell (2, 3);
-    assert (cell != null && cell.text == "12" && cell.numeric && cell.comment && cell.note == "check");
-    assert (cell.bar == 0.5 && cell.bar_color == "#00ff00" && cell.icon == 2 && cell.icons == 3);
-    assert (cell.has_filter && cell.filtered && cell.exact == 12.25);
-    assert (cell.style.strike && cell.style.indent == 2 && cell.style.color == null);
-    assert (cell.style.border_style[0] == "thin" && cell.style.border_style[1] == null);
-    assert (cell.style.border_style[2] == "thick" && cell.style.border_color[2] == null);
+    assert_nonnull (cell);
+    assert_cmpstr (cell.text, CompareOperator.EQ, "12");
+    assert_true (cell.numeric);
+    assert_true (cell.comment);
+    assert_cmpstr (cell.note, CompareOperator.EQ, "check");
+    assert_cmpfloat (cell.bar, CompareOperator.EQ, 0.5);
+    assert_cmpstr (cell.bar_color, CompareOperator.EQ, "#00ff00");
+    assert_cmpint (cell.icon, CompareOperator.EQ, 2);
+    assert_cmpint (cell.icons, CompareOperator.EQ, 3);
+    assert_true (cell.has_filter);
+    assert_true (cell.filtered);
+    assert_cmpfloat (cell.exact, CompareOperator.EQ, 12.25);
+    assert_true (cell.style.strike);
+    assert_cmpint (cell.style.indent, CompareOperator.EQ, 2);
+    assert_null (cell.style.color);
+    assert_cmpstr (cell.style.border_style[0], CompareOperator.EQ, "thin");
+    assert_null (cell.style.border_style[1]);
+    assert_cmpstr (cell.style.border_style[2], CompareOperator.EQ, "thick");
+    assert_null (cell.style.border_color[2]);
     unowned var blank = v.cell (0, 0);
-    assert (blank.text == "" && !blank.numeric && !blank.has_filter && blank.bar < 0 && blank.exact == null);
-    assert (v.cell (9, 9) == null);
-    assert (v.merges.length == 1 && v.charts[0].width == 100 && v.pictures.length == 0);
-    assert (v.buttons[0].id == 9 && v.buttons[0].text == "");
-    assert (v.word_art[0].outline == "#123456" && v.word_art[0].outline_width == 1.5);
-    assert (v.word_art[0].align == "center" && v.word_art[0].rotation == 15);
-    assert (v.sparklines[0].row == 5);
+    assert_cmpstr (blank.text, CompareOperator.EQ, "");
+    assert_false (blank.numeric);
+    assert_false (blank.has_filter);
+    assert_cmpfloat (blank.bar, CompareOperator.LT, 0);
+    assert_true (blank.exact == null);
+    assert_null (v.cell (9, 9));
+    assert_cmpint (v.merges.length, CompareOperator.EQ, 1);
+    assert_cmpfloat (v.charts[0].width, CompareOperator.EQ, 100);
+    assert_cmpint (v.pictures.length, CompareOperator.EQ, 0);
+    assert_cmpuint (v.buttons[0].id, CompareOperator.EQ, 9);
+    assert_cmpstr (v.buttons[0].text, CompareOperator.EQ, "");
+    assert_cmpstr (v.word_art[0].outline, CompareOperator.EQ, "#123456");
+    assert_cmpfloat (v.word_art[0].outline_width, CompareOperator.EQ, 1.5);
+    assert_cmpstr (v.word_art[0].align, CompareOperator.EQ, "center");
+    assert_cmpfloat (v.word_art[0].rotation, CompareOperator.EQ, 15);
+    assert_cmpint (v.sparklines[0].row, CompareOperator.EQ, 5);
 }
 
 int main (string[] args) {
