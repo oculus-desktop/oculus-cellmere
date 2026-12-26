@@ -8,8 +8,8 @@ namespace Cellmere.Style {
      * The header bar colour. The dark shade is the AppStream branding colour; the light shade is the branding
      * colour darkened only where the store colour has too little contrast with white text (WCAG AA).
      */
-    public OculusCraft.Brand brand () {
-        return new OculusCraft.Brand ("#6cc18f", "#185c37");
+    public Marble.Brand brand () {
+        return new Marble.Brand ("#6cc18f", "#185c37");
     }
 
     /** Loads the app's CSS (the shared rules come from liboculuscraft). Call once the display exists. */

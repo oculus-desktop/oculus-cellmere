@@ -143,6 +143,9 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         with_ask.append (ask_revealer);
         toast_overlay.child = with_ask;
         child = toast_overlay;
+        // Stained Glass lets the window be see-through, so what is under the header bar is painted
+        add_css_class ("glass");
+        toast_overlay.add_css_class (Granite.STYLE_CLASS_BACKGROUND);
 
         sheet_view.state_changed.connect (on_state_changed);
         sheet_view.failed.connect ((message) => toast (message));
