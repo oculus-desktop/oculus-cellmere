@@ -9,6 +9,70 @@
 [CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
 extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
 
+private Cellmere.Application app;
+// Each case's own window and folder, made by set_up and gone after tear_down
+private Cellmere.MainWindow window;
+private string folder;
+
+private void style (bool dark) {
+    Adw.StyleManager.get_default ().color_scheme = dark ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.FORCE_LIGHT;
+    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = dark;
+}
+
+private void wait_ms (uint ms) {
+    var loop = new MainLoop ();
+    Timeout.add (ms, () => {
+        loop.quit ();
+        return Source.REMOVE;
+    });
+    loop.run ();
+}
+
+private void open_window (bool dark) {
+    try {
+        folder = DirUtils.make_tmp ("cellmere-smoke-XXXXXX");
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+    style (dark);
+    window = new Cellmere.MainWindow (app);
+    window.present ();
+}
+
+private void set_up_window (void* fixture) {
+    open_window (false);
+}
+
+private void set_up_dark_window (void* fixture) {
+    // In the dark style, which is where the header's menus and the sheet's accent are hardest to see.
+    open_window (true);
+}
+
+private void set_up_dark_sheet (void* fixture) {
+    open_window (true);
+    window.start_new ();
+    wait_ms (900);
+}
+
+private void tear_down (void* fixture) {
+    foreach (unowned var toplevel in Gtk.Window.list_toplevels ()) {
+        if (toplevel is Cellmere.MainWindow) {
+            ((Cellmere.MainWindow) toplevel).force_close ();
+        } else if (toplevel is Granite.Dialog || toplevel is Granite.MessageDialog) {
+            ((Gtk.Window) toplevel).destroy ();
+        }
+    }
+    window = null;
+    style (false);
+    wait_ms (100);
+
+    try {
+        new Subprocess (SubprocessFlags.NONE, "rm", "-rf", folder).wait_check ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
+
 private async void settle (uint ms) {
     Timeout.add (ms, () => {
         settle.callback ();
@@ -101,9 +165,7 @@ private async string shown (Cellmere.SheetView sheet, string cell) {
 }
 
 // Macros the way a user meets them: nothing runs until enabled, then questions and Stop work.
-private async void macros (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
+private async void macros () {
     window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/macros.xlsm"));
     yield settle (1200);
     var sheet = window.sheet_view;
@@ -154,17 +216,10 @@ private async void macros (Cellmere.Application app) {
     screenshot (failure, "macro-error");
     failure.response (0);
     yield settle (300);
-    window.force_close ();
 }
 
 // ThisWorkbook.Save writes only after the user says so.
-private async void macro_save (Cellmere.Application app) {
-    string folder;
-    try {
-        folder = DirUtils.make_tmp ("cellmere-save-XXXXXX");
-    } catch (FileError e) {
-        error ("%s", e.message);
-    }
+private async void macro_save () {
     var copy = File.new_for_path (Path.build_filename (folder, "macros.xlsm"));
     try {
         File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/macros.xlsm")
@@ -172,8 +227,6 @@ private async void macro_save (Cellmere.Application app) {
     } catch (Error e) {
         error ("%s", e.message);
     }
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
     window.open_file (copy);
     yield settle (1200);
     var sheet = window.sheet_view;
@@ -194,9 +247,6 @@ private async void macro_save (Cellmere.Application app) {
     yield settle (800);
     assert_cmpint (bytes_of (copy).compare (before), CompareOperator.NE, 0);
     assert_false (sheet.state.macro_running);
-    window.force_close ();
-    FileUtils.remove (copy.get_path ());
-    DirUtils.remove (folder);
 }
 
 private Bytes bytes_of (File file) {
@@ -207,23 +257,8 @@ private Bytes bytes_of (File file) {
     }
 }
 
-private async void drive (Cellmere.Application app) {
-    // CELLMERE_ASK_ONLY=1 runs just the Ask case, for looking at the pane under a theme the full run cannot take
-    if (Environment.get_variable ("CELLMERE_ASK_ONLY") != null) {
-        if (Environment.get_variable ("CELLMERE_DARK") != null) {
-            Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
-            Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
-        }
-        yield ask (app);
-        app.release ();
-        return;
-    }
-    app.hold ();
-    dress ();
-    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
-    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
+// Type, calculate, save, export and open again in a second window.
+private async void editing () {
     yield settle (800);
     screenshot (window, "welcome");
 
@@ -255,7 +290,6 @@ private async void drive (Cellmere.Application app) {
     screenshot (window, "typing");
     sheet.cancel_edit ();
 
-    var folder = DirUtils.make_tmp ("cellmere-smoke-XXXXXX");
     var path = Path.build_filename (folder, "budget.xlsx");
     assert_true (yield window.save_to (path));
     assert_false (window.has_unsaved_changes ());
@@ -281,38 +315,6 @@ private async void drive (Cellmere.Application app) {
     Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
     yield settle (600);
     screenshot (second, "dark");
-
-    second.force_close ();
-    window.force_close ();
-    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
-    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
-    // In the dark style, which is where the header's menus and the sheet's accent are hardest to see.
-    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_DARK;
-    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
-    yield fast_typing (app);
-    yield part_of_a_table (app);
-    yield refused_and_warned (app);
-    yield tab_run (app);
-    yield filter_drop_down (app);
-    yield frozen_column (app);
-    yield annoyances (app);
-    yield outline_and_preview (app);
-    yield popovers (app);
-    yield usability (app);
-    yield objects_by_keyboard (app);
-    yield disguised_text (app);
-    yield second_pass (app);
-    Adw.StyleManager.get_default ().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
-    Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = false;
-    yield charts (app);
-    yield macros (app);
-    yield ask (app);
-    yield macro_save (app);
-    FileUtils.unlink (path);
-    FileUtils.unlink (Path.build_filename (folder, "budget-copy.xlsx"));
-    FileUtils.unlink (Path.build_filename (folder, "budget.pdf"));
-    DirUtils.remove (folder);
-    app.release ();
 }
 
 private async void press (Cellmere.SheetView sheet, uint key, Gdk.ModifierType mods = 0) {
@@ -364,11 +366,7 @@ private void submenus (MenuModel model, GenericArray<string> names) {
 }
 
 // Keys that arrive before the entry before them has been sent are not lost.
-private async void fast_typing (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void fast_typing () {
     var sheet = window.sheet_view;
     sheet.begin_edit ("1");
     sheet.press_key (Gdk.Key.Return, 0);
@@ -381,15 +379,10 @@ private async void fast_typing (Cellmere.Application app) {
     assert_cmpstr ((yield shown (sheet, "A1")), CompareOperator.EQ, "1");
     assert_cmpstr ((yield shown (sheet, "A2")), CompareOperator.EQ, "2");
     assert_cmpstr ((yield shown (sheet, "A3")), CompareOperator.EQ, "3");
-    window.force_close ();
 }
 
 // Sorting or removing duplicates in one column of a table asks first, and keeps the rows whole.
-private async void part_of_a_table (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void part_of_a_table () {
     var sheet = window.sheet_view;
     string[] names = { "Name", "Cow", "Ant", "Cow" };
     string[] counts = { "Qty", "3", "1", "3" };
@@ -420,37 +413,24 @@ private async void part_of_a_table (Cellmere.Application app) {
     assert_cmpstr ((yield shown (sheet, "A3")), CompareOperator.EQ, "Cow");
     assert_cmpstr ((yield shown (sheet, "B3")), CompareOperator.EQ, "3");
     assert_cmpstr ((yield shown (sheet, "B4")), CompareOperator.EQ, "");
-    window.force_close ();
 }
 
 // A PDF is not opened as text.
-private async void refused_and_warned (Cellmere.Application app) {
-    string folder, path;
+private async void refused_and_warned () {
+    var path = Path.build_filename (folder, "page.pdf");
     try {
-        folder = DirUtils.make_tmp ("cellmere-pdf-XXXXXX");
-        path = Path.build_filename (folder, "page.pdf");
         FileUtils.set_contents (path, "%PDF-1.7\nnot a spreadsheet\n");
     } catch (FileError e) {
         error ("%s", e.message);
     }
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
     window.open_file (File.new_for_path (path));
     var refused = yield dialog_on_screen ();
     assert_false (window.sheet_view.state.is_open);
     refused.destroy ();
-
-    window.force_close ();
-    FileUtils.remove (path);
-    DirUtils.remove (folder);
 }
 
 // Enter at the end of a row typed with Tab goes back to where the row started.
-private async void tab_run (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void tab_run () {
     var sheet = window.sheet_view;
     yield sheet.run ("selection.set", "{\"range\":\"B2\"}");
     sheet.begin_edit ("a");
@@ -461,7 +441,6 @@ private async void tab_run (Cellmere.Application app) {
     yield press (sheet, Gdk.Key.Return);
     assert_cmpint (sheet.state.row, CompareOperator.EQ, 2);
     assert_cmpint (sheet.state.col, CompareOperator.EQ, 1);
-    window.force_close ();
 }
 
 private void all_of (Gtk.Widget widget, GenericArray<Gtk.Widget> found, Type type) {
@@ -469,11 +448,7 @@ private void all_of (Gtk.Widget widget, GenericArray<Gtk.Widget> found, Type typ
 }
 
 // AutoFilter header cells carry a button whose list filters the column.
-private async void filter_drop_down (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void filter_drop_down () {
     var sheet = window.sheet_view;
     string[] names = { "Name", "Cow", "Ant", "Bee" };
     for (int i = 0; i < names.length; i++) {
@@ -495,15 +470,10 @@ private async void filter_drop_down (Cellmere.Application app) {
     yield settle (600);
     assert_cmpfloat (sheet.row_height (2), CompareOperator.EQ, 0);
     assert_cmpfloat (sheet.row_height (1), CompareOperator.GT, 0);
-    window.force_close ();
 }
 
 // The scrolling cells pass under a frozen column, not over it.
-private async void frozen_column (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void frozen_column () {
     var sheet = window.sheet_view;
     yield sheet.run ("home.fillColor", "{\"range\":\"J1:J30\",\"color\":\"#FF0000\"}");
     yield sheet.run ("selection.set", "{\"range\":\"B1\"}");
@@ -525,15 +495,10 @@ private async void frozen_column (Cellmere.Application app) {
     assert_cmpint (pixels[at], CompareOperator.EQ, 255);
     assert_cmpint (pixels[at + 1], CompareOperator.EQ, 255);
     assert_cmpint (pixels[at + 2], CompareOperator.EQ, 255);
-    window.force_close ();
 }
 
 // Every popover and context menu, opened and measured.
-private async void popovers (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void popovers () {
     var sheet = window.sheet_view;
 
     var buttons = new GenericArray<Gtk.Widget> ();
@@ -617,15 +582,10 @@ private async void popovers (Cellmere.Application app) {
     collect (sheet, hints, typeof (Cellmere.FunctionHints));
     check_size ((Gtk.Popover) hints[0], "function-hints");
     sheet.cancel_edit ();
-    window.force_close ();
 }
 
 // What the usability audit found: widening, arrows, copy outline, keys, find, and the added commands.
-private async void usability (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (800);
+private async void usability () {
     var sheet = window.sheet_view;
     var control = Gdk.ModifierType.CONTROL_MASK;
 
@@ -801,8 +761,6 @@ private async void usability (Cellmere.Application app) {
         dialog.destroy ();
         yield settle (200);
     }
-
-    window.force_close ();
 }
 
 private Gtk.Window top_dialog () {
@@ -817,9 +775,7 @@ private Gtk.Window top_dialog () {
 }
 
 // A chart is picked, moved, sized and deleted without a pointer.
-private async void objects_by_keyboard (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
+private async void objects_by_keyboard () {
     window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/charts.xlsx"));
     yield settle (1500);
     var sheet = window.sheet_view;
@@ -836,34 +792,25 @@ private async void objects_by_keyboard (Cellmere.Application app) {
     assert_cmpuint (sheet.selected_chart (), CompareOperator.NE, id);
     yield press (sheet, Gdk.Key.Delete);
     assert_cmpuint (sheet.selected_chart (), CompareOperator.EQ, 0);
-    window.force_close ();
 }
 
 // Text named .xlsx is refused, not opened as one column that Save would write over.
-private async void disguised_text (Cellmere.Application app) {
-    string path;
+private async void disguised_text () {
+    var path = Path.build_filename (folder, "notes.xlsx");
     try {
-        path = Path.build_filename (DirUtils.make_tmp ("cellmere-text-XXXXXX"), "notes.xlsx");
         FileUtils.set_contents (path, "a,b\n1,2\n");
     } catch (FileError e) {
         error ("%s", e.message);
     }
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
     window.open_file (File.new_for_path (path));
     var dialog = yield dialog_on_screen ();
     screenshot (dialog, "not-a-workbook");
     assert_false (window.sheet_view.state.is_open);
     dialog.destroy ();
-    window.force_close ();
-    FileUtils.remove (path);
-    DirUtils.remove (Path.get_dirname (path));
 }
 
 // Charts are built once into render nodes; the pictures show them drawn by GSK, at two zooms.
-private async void charts (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
+private async void charts () {
     window.open_file (File.new_for_path (Environment.get_variable ("CELLMERE_FIXTURES") + "/charts.xlsx"));
     var sheet = window.sheet_view;
     for (int i = 0; i < 60 && sheet.cached_nodes < 2; i++) {
@@ -880,7 +827,6 @@ private async void charts (Cellmere.Application app) {
     // Zooming moves the nodes; it does not rebuild them.
     assert_cmpuint (sheet.cached_nodes, CompareOperator.EQ, built);
     screenshot (window, "charts-zoomed");
-    window.force_close ();
 }
 
 private Gtk.Button? find_button (Gtk.Widget root, string label) {
@@ -963,9 +909,10 @@ private async void accept_card (Marble.AskPanel panel, Marble.PendingCall draft)
 }
 
 // Ask: what the model is told, and putting its formula in the cell it was asked about.
-private async void ask (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
+private async void ask () {
+    if (Environment.get_variable ("CELLMERE_ASK_ONLY") != null && Environment.get_variable ("CELLMERE_DARK") != null) {
+        style (true);
+    }
     window.activate_action ("new", null);
     yield settle (800);
     var sheet = window.sheet_view;
@@ -1077,31 +1024,11 @@ private async void ask (Cellmere.Application app) {
     yield sheet.run ("edit.undo");
     yield settle (300);
     assert_cmpstr ((yield shown (sheet, "A4")), CompareOperator.EQ, "");
-    window.force_close ();
 }
 
-int main (string[] args) {
-    if (Environment.get_variable ("CELLMERE_HEADLESS") == null) {
-        print ("skipped: run through tools/test-headless.sh\n");
-        return 77;
-    }
-    var app = new Cellmere.Application ();
-    app.flags |= ApplicationFlags.NON_UNIQUE;
-    var done = false;
-    app.startup.connect_after (() => drive.begin (app, (obj, res) => {
-        drive.end (res);
-        done = true;
-    }));
-    var status = app.run ({ args[0] });
-    return status == 0 && done ? 0 : 1;
-}
 
 // Subtotals get an outline and wide enough labels; the sheet can be previewed; dialogs show what is set.
-private async void outline_and_preview (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
+private async void outline_and_preview () {
     var sheet = window.sheet_view;
     string[] cells = { "A1", "State", "B1", "Count", "A2", "Connecticut", "B2", "1", "A3", "Connecticut", "B3", "2",
                        "A4", "Massachusetts", "B4", "3" };
@@ -1132,11 +1059,10 @@ private async void outline_and_preview (Cellmere.Application app) {
     var setup = top_dialog ();
     screenshot (setup, "page-setup-current");
     setup.destroy ();
-    window.force_close ();
 }
 
 // F4 cycles a reference; typed date, currency and autofit; a General number is rounded, not hidden.
-private async void annoyances (Cellmere.Application app) {
+private async void annoyances () {
     int caret;
     var formula = "=A1+B2";
     foreach (var expected in new string[] { "=A1+$B$2", "=A1+B$2", "=A1+$B2", "=A1+B2" }) {
@@ -1146,10 +1072,6 @@ private async void annoyances (Cellmere.Application app) {
     assert_cmpstr (Cellmere.Refs.cycle_reference ("=SUM(A1:B2)", 10, out caret), CompareOperator.EQ, "=SUM($A$1:$B$2)");
     assert_null (Cellmere.Refs.cycle_reference ("=1+2", 4, out caret));
 
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (900);
     var sheet = window.sheet_view;
     yield press (sheet, Gdk.Key.semicolon, Gdk.ModifierType.CONTROL_MASK);
     assert_true (sheet.is_editing);
@@ -1182,16 +1104,11 @@ private async void annoyances (Cellmere.Application app) {
     var setup = top_dialog ();
     screenshot (setup, "page-setup");
     setup.destroy ();
-    window.force_close ();
 }
 
 // The second QA pass: renaming a sheet leaves the keyboard on the grid, Ctrl+Shift+V pastes values,
 // a comment is edited rather than replaced, and Column Width is in characters.
-private async void second_pass (Cellmere.Application app) {
-    var window = new Cellmere.MainWindow (app);
-    window.present ();
-    window.start_new ();
-    yield settle (800);
+private async void second_pass () {
     var sheet = window.sheet_view;
 
     window.set_focus (null);
@@ -1229,5 +1146,205 @@ private async void second_pass (Cellmere.Application app) {
     ((Granite.Dialog) panel).response (Gtk.ResponseType.ACCEPT);
     yield settle (500);
     assert_cmpfloat (sheet.column_width (2), CompareOperator.EQ, 145);
-    window.force_close ();
+}
+
+private void add_ask (TestSuite suite) {
+    suite.add (new TestCase ("ask", set_up_window, (fixture) => {
+        var loop = new MainLoop ();
+        ask.begin ((obj, res) => {
+            ask.end (res);
+            loop.quit ();
+        });
+        loop.run ();
+    }, tear_down));
+}
+
+int main (string[] args) {
+    if (Environment.get_variable ("CELLMERE_HEADLESS") == null) {
+        print ("skipped: run through tools/test-headless.sh\n");
+        return 77;
+    }
+
+    // A session bus of our own. TestDBus takes the display variables away, and GTK needs them.
+    string[] names = { "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR" };
+    string?[] values = {};
+    foreach (unowned var name in names) {
+        values += Environment.get_variable (name);
+    }
+    var bus = new TestDBus (TestDBusFlags.NONE);
+    bus.add_service_dir ("/usr/share/dbus-1/services");
+    bus.up ();
+    for (int i = 0; i < names.length; i++) {
+        if (values[i] != null) {
+            Environment.set_variable (names[i], values[i], true);
+        }
+    }
+
+    Test.init (ref args);
+    // The window tests read what the program does, not what GTK and its themes warn about on the way
+    Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.FLAG_RECURSION);
+
+    app = new Cellmere.Application ();
+    app.flags |= ApplicationFlags.NON_UNIQUE;
+    try {
+        app.register (null);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    app.hold ();
+    dress ();
+
+    var suite = new TestSuite ("window");
+    // CELLMERE_ASK_ONLY=1 runs just the Ask case, for looking at the pane under a theme the full run cannot take
+    if (Environment.get_variable ("CELLMERE_ASK_ONLY") != null) {
+        add_ask (suite);
+    } else {
+        suite.add (new TestCase ("editing", set_up_window, (fixture) => {
+            var loop = new MainLoop ();
+            editing.begin ((obj, res) => {
+                editing.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("fast-typing", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            fast_typing.begin ((obj, res) => {
+                fast_typing.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("part-of-a-table", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            part_of_a_table.begin ((obj, res) => {
+                part_of_a_table.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("refused-and-warned", set_up_dark_window, (fixture) => {
+            var loop = new MainLoop ();
+            refused_and_warned.begin ((obj, res) => {
+                refused_and_warned.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("tab-run", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            tab_run.begin ((obj, res) => {
+                tab_run.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("filter-drop-down", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            filter_drop_down.begin ((obj, res) => {
+                filter_drop_down.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("frozen-column", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            frozen_column.begin ((obj, res) => {
+                frozen_column.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("annoyances", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            annoyances.begin ((obj, res) => {
+                annoyances.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("outline-and-preview", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            outline_and_preview.begin ((obj, res) => {
+                outline_and_preview.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("popovers", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            popovers.begin ((obj, res) => {
+                popovers.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("usability", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            usability.begin ((obj, res) => {
+                usability.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("objects-by-keyboard", set_up_dark_window, (fixture) => {
+            var loop = new MainLoop ();
+            objects_by_keyboard.begin ((obj, res) => {
+                objects_by_keyboard.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("disguised-text", set_up_dark_window, (fixture) => {
+            var loop = new MainLoop ();
+            disguised_text.begin ((obj, res) => {
+                disguised_text.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("second-pass", set_up_dark_sheet, (fixture) => {
+            var loop = new MainLoop ();
+            second_pass.begin ((obj, res) => {
+                second_pass.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("charts", set_up_window, (fixture) => {
+            var loop = new MainLoop ();
+            charts.begin ((obj, res) => {
+                charts.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("macros", set_up_window, (fixture) => {
+            var loop = new MainLoop ();
+            macros.begin ((obj, res) => {
+                macros.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        add_ask (suite);
+        suite.add (new TestCase ("macro-save", set_up_window, (fixture) => {
+            var loop = new MainLoop ();
+            macro_save.begin ((obj, res) => {
+                macro_save.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+    }
+    TestSuite.get_root ().add_suite ((owned) suite);
+    var status = Test.run ();
+
+    app.release ();
+    var connection = app.get_dbus_connection ();
+    if (connection != null) {
+        connection.exit_on_close = false;
+    }
+    bus.stop ();
+    return status;
 }
