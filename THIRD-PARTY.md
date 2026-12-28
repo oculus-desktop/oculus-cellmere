@@ -19,6 +19,6 @@ VBA interpreter. **MIT OR Apache-2.0**. Licence texts are in `third-party/tiny-v
 
 ## Bumping
 
-1. Update the fork, run `cargo test --release -p gridcraft-vba` in it, and change both revs in `engine/Cargo.toml`.
+1. Update our copy, run `cargo test --release -p gridcraft-vba` in it, and change both revs in `engine/Cargo.toml`.
 2. Compare `engine/src/view.rs` with GridCraft's `crates/ui-egui/src/grid/cell_paint.rs`, which it follows.
 3. `cargo test --release` in `engine/`, then re-copy the licence files.

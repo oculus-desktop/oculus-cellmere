@@ -11,7 +11,7 @@ name or logos.
 
 ## Macros
 
-Excel (VBA) macros run through [tiny-vba](https://github.com/matt123p/tiny-vba), from our fork, once you enable them for a
+Excel (VBA) macros run through [tiny-vba](https://github.com/matt123p/tiny-vba), from the copy we maintain, once you enable them for a
 file. They can use the open workbook, message boxes, input boxes, `Collection` and an in-memory `Scripting.Dictionary`. They get no
 shell, DLL, file or network access; `ThisWorkbook.Save` asks you first. Public functions in standard modules can be
 used in cell formulas, where they can only read the workbook.
