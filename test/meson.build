@@ -18,6 +18,15 @@ model_test = executable(
 )
 test('model', model_test)
 
+words_test = executable(
+    'test-words',
+    'WordsTest.vala',
+    meson.project_source_root() / 'src' / 'Widgets' / 'Words.vala',
+    dependencies: [dependency('glib-2.0'), dependency('gobject-2.0')],
+    build_by_default: false,
+)
+test('words', words_test)
+
 # Drives the real window; run through tools/test-headless.sh, never on the live desktop. Exits 77
 # (skipped) without CELLMERE_HEADLESS, which -Dheadless_tests=true sets where the display is a throwaway. GSETTINGS_BACKEND=memory leaves the user's settings alone.
 ui_smoke_test = executable(

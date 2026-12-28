@@ -160,6 +160,8 @@ fn every_command_the_interface_calls_exists() {
     let mut missing = Vec::new();
     for entry in walk(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../src"))) {
         let text = std::fs::read_to_string(&entry).unwrap();
+        // The names of the AI tools look like commands without being them
+        let text: String = text.lines().filter(|line| !line.contains("tools.provide")).collect();
         for part in text.split('"').skip(1).step_by(2) {
             let Some((group, name)) = part.split_once('.') else { continue };
             let engine_group = ["home", "edit", "view", "sheet", "selection", "file", "formulas", "range"].contains(&group);

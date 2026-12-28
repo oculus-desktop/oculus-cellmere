@@ -40,6 +40,7 @@ public class Cellmere.Application : OculusCraft.Application {
         set_accels_for_action ("win.find", { "<Control>f" });
         set_accels_for_action ("win.replace", { "<Control>h" });
         set_accels_for_action ("win.goto", { "<Control>g" });
+        set_accels_for_action ("win.thesaurus", { "<Shift>F7" });
         set_accels_for_action ("win.preferences", { "<Control>comma" });
         set_accels_for_action ("win.shortcuts", { "<Control>question", "<Control>F1" });
         set_accels_for_action ("win.full-screen", { "F11" });

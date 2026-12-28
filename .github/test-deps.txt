@@ -8,8 +8,14 @@ pkgconfig(gtk4)
 pkgconfig(libadwaita-1)
 pkgconfig(json-glib-1.0)
 pkgconfig(granite-9)
+# Granite 9 draws its controls with this GTK theme; without it the widgets are GTK's own, wider than on the desktop
+oculus-stylesheet
 pkgconfig(marble-9)
 pkgconfig(marble-core-1)
 pkgconfig(pangocairo)
 pkgconfig(poppler-glib)
+gcc-c++
+pkgconfig(mythes)
+mythes-devel
+mythes-en
 gobject-introspection-devel

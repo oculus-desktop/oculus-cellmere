@@ -258,6 +258,68 @@ private Bytes bytes_of (File file) {
 }
 
 // Type, calculate, save, export and open again in a second window.
+// The dialog's synonym buttons are the flat ones
+private Gtk.Button? first_synonym (Gtk.Widget root) {
+    if (root is Gtk.Button && root.has_css_class ("flat") && root.get_parent () is Gtk.FlowBoxChild) {
+        return (Gtk.Button) root;
+    }
+    for (var child = root.get_first_child (); child != null; child = child.get_next_sibling ()) {
+        var found = first_synonym (child);
+        if (found != null) {
+            return found;
+        }
+    }
+    return null;
+}
+
+private async string cell_text (Cellmere.SheetView sheet, string cell) {
+    yield sheet.run ("selection.set", "{\"range\":\"%s\"}".printf (cell));
+    yield settle (200);
+    return sheet.state.edit_text;
+}
+
+private async void thesaurus () {
+    yield settle (500);
+    window.start_new ();
+    yield settle (800);
+    var sheet = window.sheet_view;
+    yield enter (sheet, "A1", "a happy day");
+    yield enter (sheet, "A2", "=\"happy\"");
+    yield enter (sheet, "A3", "42");
+    yield enter (sheet, "A4", "qzxqzx");
+
+    // Formulas, numbers and words with no synonyms open nothing
+    foreach (var cell in new string[] { "A2", "A3", "A4" }) {
+        yield cell_text (sheet, cell);
+        assert_false (window.look_up ());
+        assert_null (window.thesaurus_dialog);
+    }
+
+    // The words of the selected cell are offered, and picking replaces the one chosen
+    yield cell_text (sheet, "A1");
+    assert_true (window.look_up ());
+    var dialog = window.thesaurus_dialog;
+    assert_nonnull (dialog.picker);
+    dialog.picker.selected = 1;
+    assert_cmpstr (dialog.word, CompareOperator.EQ, "happy");
+    first_synonym (dialog).clicked ();
+    yield settle (500);
+    var replaced = yield cell_text (sheet, "A1");
+    assert_false ("happy" in replaced);
+    assert_true (replaced.has_prefix ("a ") && replaced.has_suffix (" day"));
+    assert_null (window.thesaurus_dialog);
+
+    // While typing, the word at the caret is replaced in what is being typed
+    yield cell_text (sheet, "B1");
+    sheet.begin_edit ("so happy");
+    assert_true (window.look_up ());
+    first_synonym (window.thesaurus_dialog).clicked ();
+    yield settle (300);
+    assert_true (sheet.is_editing);
+    assert_true (sheet.editor_text.has_prefix ("so ") && !("happy" in sheet.editor_text));
+    sheet.cancel_edit ();
+}
+
 private async void editing () {
     yield settle (800);
     screenshot (window, "welcome");
@@ -1323,6 +1385,14 @@ int main (string[] args) {
             var loop = new MainLoop ();
             macros.begin ((obj, res) => {
                 macros.end (res);
+                loop.quit ();
+            });
+            loop.run ();
+        }, tear_down));
+        suite.add (new TestCase ("thesaurus", set_up_window, (fixture) => {
+            var loop = new MainLoop ();
+            thesaurus.begin ((obj, res) => {
+                thesaurus.end (res);
                 loop.quit ();
             });
             loop.run ();

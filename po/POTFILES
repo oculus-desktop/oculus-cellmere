@@ -15,5 +15,6 @@ src/Widgets/WordArtDialog.vala
 data/com.oculusdesktop.cellmere.desktop.in
 data/com.oculusdesktop.cellmere.metainfo.xml.in
 subprojects/oculus-craft/src/Dialogs.vala
+subprojects/oculus-craft/src/ThesaurusDialog.vala
 subprojects/oculus-craft/src/TemplateChooser.vala
 subprojects/oculus-craft/src/WordArt.vala

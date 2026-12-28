@@ -223,6 +223,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             ask_item.set_attribute ("hidden-when", "s", "action-disabled");
             view.append_item (ask_item);
         }
+        view.append (_("Thesaurus…"), "win.thesaurus");
         view.append (_("Select Chart or WordArt"), "win.select-object");
         view.append (_("Freeze Panes at Selection"), "win.freeze");
         view.append (_("Unfreeze Panes"), "win.unfreeze");
@@ -443,6 +444,70 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
         }));
     }
 
+    /** The open thesaurus dialog, if any (test access). */
+    public OculusCraft.ThesaurusDialog? thesaurus_dialog { get; private set; default = null; }
+
+    /**
+     * Synonyms for the word at the caret while a cell is being typed in, else for the words of the selected cell;
+     * false when there is nothing to show.
+     */
+    public bool look_up () {
+        string[] words = {};
+        var editing = sheet_view.is_editing;
+        var sheet = sheet_view.state.sheet;
+        var cell = Refs.cell (sheet_view.state.row, sheet_view.state.col);
+        var start = 0;
+        var end = 0;
+        var text = editing ? sheet_view.editor_text : sheet_view.state.edit_text;
+        if (text.has_prefix ("=") || (!editing && sheet_view.active_cell_is_numeric)) {
+            toast (_("The thesaurus works on text, not on formulas or numbers"));
+            return false;
+        }
+        if (editing) {
+            Words.Word found;
+            if (Words.at (text, sheet_view.editor_position, out found)) {
+                words += found.text;
+                start = found.start;
+                end = found.end;
+            }
+        } else {
+            foreach (var word in Words.split (text)) {
+                if (!(word.text in words)) {
+                    words += word.text;
+                }
+            }
+        }
+        if (words.length == 0) {
+            toast (_("Select a cell with a word in it to look it up"));
+            return false;
+        }
+        var dialog = new OculusCraft.ThesaurusDialog () { transient_for = this };
+        dialog.chosen.connect ((word, index, synonym) => {
+            if (editing) {
+                sheet_view.replace_in_editor (start, end, synonym);
+                return;
+            }
+            var b = new Json.Builder ();
+            b.begin_object ().set_member_name ("word").add_string_value (word);
+            b.set_member_name ("with").add_string_value (synonym);
+            b.set_member_name ("sheet").add_int_value (sheet);
+            b.set_member_name ("cell").add_string_value (cell);
+            b.end_object ();
+            sheet_view.run.begin ("review.replaceWord", Json.to_string (b.get_root (), false));
+        });
+        if (!dialog.look_up_words (words)) {
+            dialog.destroy ();
+            toast (words.length == 1 ? _("No synonyms found for “%s”").printf (words[0]) : _("No synonyms found"));
+            return false;
+        }
+        // Closing destroys the dialog, without a close request and not before the last reference goes
+        dialog.response.connect (() => thesaurus_dialog = null);
+        dialog.chosen.connect (() => thesaurus_dialog = null);
+        thesaurus_dialog = dialog;
+        dialog.present ();
+        return true;
+    }
+
     // A command from a menu or the format bar: whatever is being typed is entered first.
     private void run_command (string command, string? args) {
         if (sheet_view.is_editing) {
@@ -563,6 +628,7 @@ public class Cellmere.MainWindow : OculusCraft.DocumentWindow {
             }
         });
         add_action (ask);
+        need_workbook (add ("thesaurus", () => look_up ()));
         need_workbook (add ("find", () => find_bar.show_bar (false)));
         need_workbook (add ("replace", () => find_bar.show_bar (true)));
         need_workbook (add ("goto", () => {

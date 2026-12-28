@@ -69,6 +69,13 @@
   </supports>
 
   <releases>
+    <release version="@VERSION@" date="@DATE@">
+      <description>
+        <ul>
+          <li>A thesaurus: synonyms for the words in a cell, with Shift+F7</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-19">
       <description>
         <p>Fixes data loss and adds missing spreadsheet tools:</p>

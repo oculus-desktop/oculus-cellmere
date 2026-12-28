@@ -633,6 +633,7 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var format = new GLib.Menu ();
         format.append_submenu (_("Paste Special"), MainWindow.paste_special_menu ());
         format.append (_("Format Cells…"), "win.format-cells::all");
+        format.append (_("Thesaurus…"), "win.thesaurus");
         menu.append_section (null, format);
         if (whole_rows && !whole_columns) {
             section (menu, { _("Insert Rows"), _("Delete Rows"), _("Row Height…"), _("Hide Rows"), _("Unhide Rows") },
@@ -1151,6 +1152,35 @@ public class Cellmere.SheetView : Gtk.Widget, Gtk.Scrollable {
         var align = style != null ? style.h : "general";
         editor.xalign = align == "right" || (align == "general" && cell != null && cell.numeric) ? 1.0f
                         : align == "center" || (align == "general" && cell != null && cell.centred) ? 0.5f : 0.0f;
+    }
+
+    /** What is being typed, and the caret in it, in characters. */
+    public string editor_text {
+        get { return editor.text; }
+    }
+
+    public int editor_position {
+        get { return editor.get_position (); }
+    }
+
+    /** Puts `with` in place of characters `start` to `end` of what is being typed. */
+    public void replace_in_editor (int start, int end, string with) {
+        if (!editing) {
+            return;
+        }
+        editor.delete_text (start, end);
+        var at = start;
+        editor.insert_text (with, -1, ref at);
+        editor.set_position (at);
+        editor.grab_focus_without_selecting ();
+    }
+
+    /** Whether the cell at the selection holds a number (or a date, or any other value that is not text). */
+    public bool active_cell_is_numeric {
+        get {
+            unowned Engine.Cell? cell = view != null && view.sheet == state.sheet ? view.cell (state.row, state.col) : null;
+            return cell != null && cell.numeric;
+        }
     }
 
     /** Text typed in the formula bar. */
